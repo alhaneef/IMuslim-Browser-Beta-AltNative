@@ -47,16 +47,23 @@ Future<dynamic> _runTask(
 }
 
 /// Typed engine calls used by the app.
+///
+/// Every method guarantees the VM is booted first (`EngineHost.instance.load()`
+/// is idempotent and memoized), so no screen can ever evaluate against an
+/// unloaded runtime.
 class EngineBridge {
   const EngineBridge();
 
   /// Name/version/export-count reported by the bundle itself.
-  Future<Map<String, dynamic>> engineInfo() =>
-      EngineHost.instance.evalJsonObject('__birrEngineInfo()');
+  Future<Map<String, dynamic>> engineInfo() async {
+    await EngineHost.instance.load();
+    return EngineHost.instance.evalJsonObject('__birrEngineInfo()');
+  }
 
-  /// WHATWG URL parse through the engine (throws EngineCallException on
-  /// invalid input, including the engine's typed IDNA_UNIMPLEMENTED case).
+  /// WHATWG URL parse through the engine (typed errors surfaced verbatim,
+  /// including the engine's typed IDNA_UNIMPLEMENTED case).
   Future<Map<String, dynamic>> parseUrl(String input) async {
+    await EngineHost.instance.load();
     try {
       return await EngineHost.instance.evalJsonObject('__birrParseUrl(${jsonEncode(input)})');
     } on EngineCallException {
@@ -66,6 +73,7 @@ class EngineBridge {
 
   /// Resolve an href against a base URL using the engine's URL machinery.
   Future<String> resolveUrl(String href, String base) async {
+    await EngineHost.instance.load();
     final dynamic value = await EngineHost.instance.evalJson(
       '__birrResolveUrl({ href: ${jsonEncode(href)}, base: ${jsonEncode(base)} })',
     );
@@ -76,6 +84,7 @@ class EngineBridge {
   /// Full page fetch + parse pipeline inside the VM. Returns the extraction
   /// JSON (url, status, title, dir, headings, blocks, links, error).
   Future<Map<String, dynamic>> fetchPage(String url) async {
+    await EngineHost.instance.load();
     final dynamic value = await _runTask('__birrPageFetch', <String, dynamic>{'url': url});
     if (value is Map<String, dynamic>) return value;
     if (value is Map) return Map<String, dynamic>.from(value);
@@ -85,6 +94,7 @@ class EngineBridge {
   /// Load the Qur'an corpus into the VM (chunked residency: chapters first,
   /// then ayat in chunks so no single eval exceeds QuickJS source limits).
   Future<int> quranCorpusBegin(String chaptersJson) async {
+    await EngineHost.instance.load();
     final dynamic value = await EngineHost.instance
         .evalJson('__birrQuranBegin(${jsonEncode(chaptersJson)})');
     if (value is num) return value.toInt();
@@ -92,6 +102,7 @@ class EngineBridge {
   }
 
   Future<int> quranCorpusChunk(String ayatJson) async {
+    await EngineHost.instance.load();
     final dynamic value = await EngineHost.instance
         .evalJson('__birrQuranChunk(${jsonEncode(ayatJson)})');
     if (value is num) return value.toInt();
@@ -100,6 +111,7 @@ class EngineBridge {
 
   /// Begin a chunked hadith corpus load (sections metadata first).
   Future<bool> hadithCorpusBegin(String name, String sectionsJson) async {
+    await EngineHost.instance.load();
     final dynamic value = await EngineHost.instance.evalJson(
       "__birrHadithBegin(${jsonEncode(name)}, ${jsonEncode(sectionsJson)})",
     );
@@ -107,6 +119,7 @@ class EngineBridge {
   }
 
   Future<int> hadithCorpusChunk(String name, String chunkJson) async {
+    await EngineHost.instance.load();
     final dynamic value = await EngineHost.instance.evalJson(
       "__birrHadithChunk(${jsonEncode(name)}, ${jsonEncode(chunkJson)})",
     );
@@ -116,6 +129,7 @@ class EngineBridge {
   }
 
   Future<int> hadithCorpusFinish(String name) async {
+    await EngineHost.instance.load();
     final dynamic value = await EngineHost.instance
         .evalJson("__birrHadithFinish(${jsonEncode(name)})");
     if (value is int) return value;
@@ -124,11 +138,14 @@ class EngineBridge {
   }
 
   /// Which corpora are resident in the VM right now.
-  Future<Map<String, dynamic>> corpusState() =>
-      EngineHost.instance.evalJsonObject('globalThis.__birrCorpusState()');
+  Future<Map<String, dynamic>> corpusState() async {
+    await EngineHost.instance.load();
+    return EngineHost.instance.evalJsonObject('globalThis.__birrCorpusState()');
+  }
 
   /// Engine-hosted corpus search (runs inside the VM over resident corpora).
   Future<Map<String, dynamic>> corpusSearch(String query, {int limit = 50}) async {
+    await EngineHost.instance.load();
     final String raw = await EngineHost.instance
         .evalString('__birrCorpusSearch(${jsonEncode(query)}, $limit)');
     final dynamic decoded = jsonDecode(raw);
@@ -137,14 +154,16 @@ class EngineBridge {
     throw EngineCallException('corpus search returned ${decoded.runtimeType}');
   }
 
-  /// Engine session KV (durable via the Hive host binding).
+  /// Engine session KV (durable via the sqflite host binding).
   Future<String?> kvGet(String key) async {
+    await EngineHost.instance.load();
     final dynamic value =
         await EngineHost.instance.evalJson('__birrKvGet(${jsonEncode(key)})');
     return value is String ? value : null;
   }
 
   Future<bool> kvSet(String key, String value) async {
+    await EngineHost.instance.load();
     final dynamic value = await EngineHost.instance
         .evalJson('__birrKvSet(${jsonEncode(key)}, ${jsonEncode(value)})');
     return value == true;
@@ -246,6 +265,7 @@ class EngineSalahTimes {
 extension EngineIntlBridge on EngineBridge {
   /// Gregorian to Hijri through the engine (Umm al-Qura with tabular fallback).
   Future<EngineHijriDate> toHijri(int y, int m, int d) async {
+    await EngineHost.instance.load();
     final Map<String, dynamic> map = await EngineHost.instance
         .evalJsonObject('__birrToHijri({ y: $y, m: $m, d: $d })');
     return EngineHijriDate.fromMap(map);
@@ -253,6 +273,7 @@ extension EngineIntlBridge on EngineBridge {
 
   /// Hijri to Gregorian through the engine. Returns {y, m, d}.
   Future<Map<String, int>> fromHijri(int hy, int hm, int hd) async {
+    await EngineHost.instance.load();
     final dynamic value = await EngineHost.instance
         .evalJson('__birrFromHijri({ hy: $hy, hm: $hm, hd: $hd })');
     if (value is Map) {
@@ -267,6 +288,7 @@ extension EngineIntlBridge on EngineBridge {
 
   /// Length (29 or 30) of a Hijri month through the engine.
   Future<int> hijriMonthLength(int hy, int hm) async {
+    await EngineHost.instance.load();
     final dynamic value = await EngineHost.instance
         .evalJson('__birrHijriMonthLength({ hy: $hy, hm: $hm })');
     if (value is num) {
@@ -277,14 +299,17 @@ extension EngineIntlBridge on EngineBridge {
 
   /// Umm al-Qura supported Gregorian range through the engine
   /// ({start: {y,m,d}, end: {y,m,d}}).
-  Future<Map<String, dynamic>> ummAlQuraRange() =>
-      EngineHost.instance.evalJsonObject('__birrUmmAlQuraRange()');
+  Future<Map<String, dynamic>> ummAlQuraRange() async {
+    await EngineHost.instance.load();
+    return EngineHost.instance.evalJsonObject('__birrUmmAlQuraRange()');
+  }
 
   /// Salah times through the engine `computeSalahTimes`.
   ///
   /// input: {lat, lon, timezoneMinutes, date: {y, m, d}, method,
   ///         asrFactor?, highLatRule?, elevationM?, ramadan?}
   Future<EngineSalahTimes> computeSalahTimes(Map<String, dynamic> input) async {
+    await EngineHost.instance.load();
     final Map<String, dynamic> map = await EngineHost.instance
         .evalJsonObject('__birrComputeSalahTimes(${jsonEncode(input)})');
     return EngineSalahTimes.fromMap(map);
@@ -295,6 +320,7 @@ extension EngineIntlBridge on EngineBridge {
     Map<String, dynamic> input,
     Map<String, dynamic> iqamah,
   ) async {
+    await EngineHost.instance.load();
     final Map<String, dynamic> map = await EngineHost.instance.evalJsonObject(
       '__birrComputeWithIqamah({ input: ${jsonEncode(input)}, iqamah: ${jsonEncode(iqamah)} })',
     );
@@ -310,6 +336,7 @@ extension EngineIntlBridge on EngineBridge {
 
   /// Qibla bearing in degrees true north through the engine.
   Future<double> qiblaBearing(double lat, double lon) async {
+    await EngineHost.instance.load();
     final dynamic value = await EngineHost.instance
         .evalJson('__birrQiblaBearing({ lat: $lat, lon: $lon })');
     if (value is num) {
@@ -321,6 +348,7 @@ extension EngineIntlBridge on EngineBridge {
   /// Qibla bearing adjusted for magnetic declination through the engine.
   Future<double> qiblaBearingMagnetic(
       double lat, double lon, double declinationDeg) async {
+    await EngineHost.instance.load();
     final dynamic value = await EngineHost.instance.evalJson(
       '__birrQiblaBearingMagnetic({ lat: $lat, lon: $lon, declinationDeg: $declinationDeg })',
     );
@@ -335,6 +363,7 @@ extension EngineIntlBridge on EngineBridge {
   /// (Flutter's text stack shapes Arabic natively; this bridge is used by the
   /// engine-info surface to demonstrate the engine's own shaping output.)
   Future<String> shapeArabic(String text) async {
+    await EngineHost.instance.load();
     final dynamic value = await EngineHost.instance
         .evalJson('__birrShapeArabic(${jsonEncode(text)})');
     if (value is String) {

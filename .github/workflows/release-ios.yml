@@ -30,6 +30,13 @@ jobs:
         # pinned Flutter. Existing files are not overwritten.
         run: flutter create --platforms=ios .
 
+      - name: Add the permissions the app actually uses (geolocator + flutter_compass)
+        run: |
+          PLIST=ios/Runner/Info.plist
+          plutil -insert NSLocationWhenInUseUsageDescription -string \
+            'Used only to compute the qibla compass heading and, when you ask for it, your coordinates for salah times.' "$PLIST"
+          plutil -print "$PLIST"
+
       - name: Dependencies
         run: flutter pub get
 

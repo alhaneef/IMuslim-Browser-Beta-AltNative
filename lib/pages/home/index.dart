@@ -229,7 +229,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               Expanded(
                                 child: Text(
                                   next != null && next.$2 != null
-                                      ? 'Next: ${next.$1} at ${_times!['iqamah']!.hhmm(_timeKeyFor(next.$1))} | in ${_countdown(next.$2! - nowMinutes)}'
+                                      ? 'Next: ${next.$1} at ${_times!['iqamah']!.hhmm(_timeKeyFor(next.$1))} | in ${_countdown((next.$2! - nowMinutes + 1440) % 1440)}'
                                       : 'Iqamah times undefined at this latitude',
                                   style: theme.textTheme.titleMedium,
                                 ),
