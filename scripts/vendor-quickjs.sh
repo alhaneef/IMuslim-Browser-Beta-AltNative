@@ -5,14 +5,18 @@
 # BismiLLAH Ar-Rahman Ar-Raheem.
 #
 # The AltNative edition compiles bellard/quickjs UNPATCHED into
-# libaltquickjs.so. Sources are NOT committed: this script clones upstream at
-# the pinned commit, copies exactly the 15 files listed in
-# app/src/main/cpp/ALT-QUICKJS-VENDOR.md and verifies every sha256 against the
-# table in that document. A mismatch aborts the build loudly (the pin moved and
-# the vendor doc must be re-measured deliberately — never silently).
+# libaltquickjs.so (Android) and libaltquickjs-desktop.so (desktop). Sources
+# are NOT committed: this script clones upstream at the pinned commit, copies
+# exactly the 15 files listed in android/app/src/main/cpp/ALT-QUICKJS-VENDOR.md
+# (Android) and desktop/src/main/cpp/ALT-QUICKJS-VENDOR-DESKTOP.md (desktop),
+# and verifies every sha256. The table is the SAME table recorded in the
+# BirrStack repo's QUICKJS-BUILD.md (one QuickJS pin across the editions). A
+# mismatch aborts the build loudly (the pin moved and the vendor docs must be
+# re-measured deliberately — never silently).
 #
 # Usage: scripts/vendor-quickjs.sh [destination]
 #   destination defaults to android/app/src/main/cpp/quickjs
+#   the DESKTOP shell builds against: scripts/vendor-quickjs.sh desktop/src/main/cpp/quickjs
 #
 set -euo pipefail
 

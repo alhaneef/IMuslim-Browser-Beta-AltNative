@@ -1,0 +1,8 @@
+# Build outputs
+build/
+.gradle/
+
+# Vendored upstream QuickJS sources are staged at build time by
+# scripts/vendor-quickjs.sh (sha256-verified against
+# src/main/cpp/ALT-QUICKJS-VENDOR-DESKTOP.md) and never committed.
+src/main/cpp/quickjs/
