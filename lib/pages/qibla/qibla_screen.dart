@@ -25,13 +25,24 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> {
   double? _bearingMagnetic;
   String? _error;
   String _source = '';
+  late final TextEditingController _declinationController =
+      TextEditingController(text: ref.read(settingsProvider).magneticDeclination.toString());
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(settingsProvider.notifier).load().then((_) => _compute());
+      ref.read(settingsProvider.notifier).load().then((AppSettings loaded) {
+        _declinationController.text = loaded.magneticDeclination.toString();
+        _compute();
+      });
     });
+  }
+
+  @override
+  void dispose() {
+    _declinationController.dispose();
+    super.dispose();
   }
 
   Future<void> _compute() async {
@@ -142,6 +153,7 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> {
                             style: theme.textTheme.titleMedium),
                         const SizedBox(height: 8),
                         TextField(
+                          controller: _declinationController,
                           keyboardType:
                               const TextInputType.numberWithOptions(signed: true, decimal: true),
                           decoration: InputDecoration(

@@ -8,7 +8,6 @@
 // recorded in sqflite.
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -173,6 +172,24 @@ class TabsController extends StateNotifier<TabsState> {
 final StateNotifierProvider<TabsController, TabsState> tabsProvider =
     StateNotifierProvider<TabsController, TabsState>(
         (Ref ref) => TabsController(ref.watch(engineBridgeProvider)));
+
+// ---------------------------------------------------------------------------
+// Shell-to-browser navigation. The home shell (omnibox, web-search hooks)
+// validates input through the engine URL parser, then hands the absolute URL
+// to the ONE browser surface through this request provider; BrowserScreen
+// listens and loads. The id lets the browser ignore duplicate requests.
+// ---------------------------------------------------------------------------
+
+class BrowserNavigationRequest {
+  const BrowserNavigationRequest({required this.id, required this.url});
+  final int id;
+  final String url;
+}
+
+int browserNavigationRequestId = 0;
+
+final StateProvider<BrowserNavigationRequest?> browserNavRequestProvider =
+    StateProvider<BrowserNavigationRequest?>((Ref ref) => null);
 
 // ---------------------------------------------------------------------------
 // Downloads: real bytes over the host transport, recorded in sqflite.

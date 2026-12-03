@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../engine/engine_bridge.dart';
 import '../../engine/engine_host.dart';
+import '../../state/providers.dart';
 import '../widgets.dart';
 
 class CalendarScreen extends ConsumerStatefulWidget {
@@ -173,7 +174,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   }
 }
 
-class _MonthGrid extends StatelessWidget {
+class _MonthGrid extends ConsumerWidget {
   const _MonthGrid({
     required this.hy,
     required this.hm,
@@ -190,16 +191,20 @@ class _MonthGrid extends StatelessWidget {
   final int? selectedDay;
   final ValueChanged<int> onSelect;
 
+  /// The engine's dayOfWeekIndex is 0=Sunday (measured: 2026-12-02, a
+  /// Wednesday, returns index 3), so the column labels start at Sunday.
   static const List<String> _weekdayLabels = <String>[
-    'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun',
+    'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat',
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final ThemeData theme = Theme.of(context);
     // Day 1 weekday index comes from the engine's toHijri of the month start.
     return FutureBuilder<EngineHijriDate>(
-      future: refEngineBridge().toHijri(start['y']!, start['m']!, start['d']!),
+      future: ref
+          .watch(engineBridgeProvider)
+          .toHijri(start['y']!, start['m']!, start['d']!),
       builder: (BuildContext context, AsyncSnapshot<EngineHijriDate> snap) {
         if (!snap.hasData) {
           return const Center(child: CircularProgressIndicator());
@@ -285,8 +290,6 @@ class _MonthGrid extends StatelessWidget {
     ];
     return (hm >= 1 && hm <= 12) ? names[hm - 1] : '?';
   }
-
-  static EngineBridge refEngineBridge() => const EngineBridge();
 }
 
 class _DayDetail extends StatelessWidget {

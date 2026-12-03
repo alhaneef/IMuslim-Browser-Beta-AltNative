@@ -16,7 +16,11 @@ import '../../state/providers.dart';
 import '../widgets.dart';
 
 class BrowserScreen extends ConsumerStatefulWidget {
-  const BrowserScreen({super.key});
+  const BrowserScreen({super.key, this.initialUrl});
+
+  /// When set, the browser loads this URL once on first mount (used by the
+  /// web-search hook when no shell navigation callback is available).
+  final String? initialUrl;
 
   @override
   ConsumerState<BrowserScreen> createState() => _BrowserScreenState();
@@ -25,6 +29,7 @@ class BrowserScreen extends ConsumerStatefulWidget {
 class _BrowserScreenState extends ConsumerState<BrowserScreen> {
   final TextEditingController _omnibox = TextEditingController();
   String? _guardLockedBy;
+  int _lastHandledRequestId = -1;
 
   @override
   void dispose() {
@@ -37,8 +42,22 @@ class _BrowserScreenState extends ConsumerState<BrowserScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       ref.read(salahGuardProvider.notifier).load();
+      final String? initial = widget.initialUrl;
+      if (initial != null && initial.isNotEmpty) {
+        await _go(initial);
+      }
+      // A shell navigation may have fired before this surface mounted; handle
+      // any pending request exactly once (id-guarded, see build's ref.listen).
+      _handleNavRequest(ref.read(browserNavRequestProvider));
       await _checkGuard();
     });
+  }
+
+  void _handleNavRequest(BrowserNavigationRequest? request) {
+    if (request != null && request.id != _lastHandledRequestId) {
+      _lastHandledRequestId = request.id;
+      _go(request.url);
+    }
   }
 
   /// Salah Guard: computes today's adhan/iqamah times through the engine and
@@ -128,6 +147,11 @@ class _BrowserScreenState extends ConsumerState<BrowserScreen> {
     final ThemeData theme = Theme.of(context);
     final TabsState tabs = ref.watch(tabsProvider);
     final BrowserTab tab = tabs.active;
+    // Requests handed over by the home shell / web-search hooks.
+    ref.listen<BrowserNavigationRequest?>(browserNavRequestProvider,
+        (BrowserNavigationRequest? previous, BrowserNavigationRequest? next) {
+      _handleNavRequest(next);
+    });
     _omnibox.value = TextEditingValue(
       text: tab.url,
       selection: TextSelection.collapsed(offset: tab.url.length),
