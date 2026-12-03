@@ -45,11 +45,25 @@ An honest ledger: what is implemented, what is verified, and what is not.
   screens render; engine computations (Hijri, Salah cycling, Qibla bearing,
   Qur'an/Hadith corpus access) execute; storage round-trips; **end-to-end
   browser navigation to https://example.com** (fetch → parse → extraction →
-  native-text patches) succeeds.
+  native-text patches) succeeds. Re-run GREEN on 2026-12-03 against the
+  rebuilt engine bundle (`SMOKE OK — 26 patches, 8 storage keys`).
 - Gradle `:app:assembleRelease` (AGP 8.5.2 / Kotlin 1.9.24 / NDK 26.1.10909125
-  / CMake 3.22.1) produces a signed APK; `apksigner verify` passes.
-- In-APK integrity: every manifest entry re-hashed against the APK's own
-  asset bytes — all match (see release notes for measured output).
+  / CMake 3.22.1) produced a signed APK on 2026-12-03: BUILD SUCCESSFUL,
+  `apksigner verify` **Verifies** (v2 scheme true; v1/v3/v3.1/v4 false —
+  expected for an AGP minSdk-24 v2 signing). Four Kotlin compile defects and
+  one C dialect issue were found and fixed by this build pass:
+  `setPadding` arity (MainActivity), two `return deny(...)` Unit mismatches
+  and one unresolved `capabilityGranted` reference (AltQuickJsHost), and
+  `-std=gnu11` so upstream QuickJS compiles **unpatched** (`asm volatile`).
+- In-APK integrity (`scripts/verify-apk-assets.py`): every manifest entry
+  re-hashed against the APK's own asset bytes — **9/9 ALL-VERIFIED**
+  (APK sha256 `3480285770da04b29b005fd93648f7561d6e8ea1d7a39049c1eaa3e02a293dc1`,
+  10,961,883 bytes; see release notes for the full measured output).
+- Engine bundle re-staged on 2026-12-03: rebuilt from the engine repo with
+  `bun run scripts/bundle.ts` (bare-VM gate OK) at sha256
+  `9650f3a0b2510ef3ffec831cbe5fd8cd0dd32c2d1f5b0f94ad3f9725b6aa35c8`
+  (756,379 bytes) — byte-identical to the engine's pinned cc02700 expectation;
+  integrity manifest regenerated and re-verified.
 - QuickJS vendoring: 15 upstream files at the pinned commit, every sha256
   re-measured and matched on every build.
 

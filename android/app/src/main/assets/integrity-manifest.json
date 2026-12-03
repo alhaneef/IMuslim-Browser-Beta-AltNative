@@ -5,9 +5,9 @@
   "entries": [
     {
       "path": "birr-engine.js",
-      "bytes": 739022,
-      "sha256": "6936a8caef05b0a6ddfc143c3d5550d12baefd69b5da66ec085464f4e4b9f384",
-      "source": "BirrBrowserEngine dist bundle (BirrBrowserEngine-Modern-Lightweight-Browser-Engine-Beta, main=032d4a8)"
+      "bytes": 756379,
+      "sha256": "9650f3a0b2510ef3ffec831cbe5fd8cd0dd32c2d1f5b0f94ad3f9725b6aa35c8",
+      "source": "BirrBrowserEngine dist bundle (BirrBrowserEngine-Modern-Lightweight-Browser-Engine-Beta, sha256 9650f3a0b2510ef3ffec831cbe5fd8cd0dd32c2d1f5b0f94ad3f9725b6aa35c8, rebuilt with bun run scripts/bundle.ts; bare-VM gate OK)"
     },
     {
       "path": "alt-app.js",

@@ -7745,6 +7745,15 @@ function uaSheet() {
 function initialStyle() {
   return {
     display: "inline",
+    position: "static",
+    top: { type: "auto" },
+    right: { type: "auto" },
+    bottom: { type: "auto" },
+    left: { type: "auto" },
+    zIndex: "auto",
+    overflowX: "visible",
+    overflowY: "visible",
+    backgroundImage: null,
     color: { r: 0, g: 0, b: 0, a: 1 },
     backgroundColor: null,
     fontFamily: "serif",
@@ -8032,6 +8041,43 @@ function parseColor(ts) {
     return;
   }
   return;
+}
+function parseBackgroundImage(ts) {
+  const v = ts.filter((t) => t.type !== 10 /* Whitespace */ && t.type !== 11 /* Comment */ && t.type !== 23 /* Eof */);
+  if (v.length === 0)
+    return;
+  if (v.length === 1 && v[0].type === 0 /* Ident */ && v[0].value.toLowerCase() === "none")
+    return null;
+  if (v[0].type !== 1 /* Function */ || v[0].value.toLowerCase() !== "url")
+    return;
+  const inner = [];
+  let depth = 0;
+  for (let i = 1;i < v.length; i++) {
+    const t = v[i];
+    if (depth === 0 && t.type === 18 /* CloseParen */)
+      break;
+    if (t.type === 17 /* OpenParen */)
+      depth++;
+    if (t.type === 18 /* CloseParen */)
+      depth--;
+    inner.push(t);
+  }
+  if (inner.length === 0)
+    return;
+  if (inner.length === 1 && inner[0].type === 4 /* String */)
+    return inner[0].value;
+  if (inner.some((t) => t.type === 10 /* Whitespace */))
+    return;
+  let out = "";
+  for (const t of inner) {
+    if (t.type === 0 /* Ident */ || t.type === 9 /* Delim */ || t.type === 3 /* Hash */)
+      out += t.value;
+    else if (t.type === 6 /* Number */)
+      out += String(t.num);
+    else
+      return;
+  }
+  return out === "" ? undefined : out;
 }
 function parseLength(ts, ctx) {
   const v = ts.filter((t2) => t2.type !== 10 /* Whitespace */ && t2.type !== 11 /* Comment */ && t2.type !== 23 /* Eof */);
@@ -8540,23 +8586,124 @@ function applyOne(s, prop, value, ctx, parent) {
       setBorderColor(s, side, c === null ? { r: 0, g: 0, b: 0, a: 0 } : c);
       return;
     }
+    case "position": {
+      const v = value.filter((t) => t.type !== 10 /* Whitespace */ && t.type !== 11 /* Comment */ && t.type !== 23 /* Eof */);
+      if (v.length !== 1 || v[0].type !== 0 /* Ident */)
+        return;
+      const name = v[0].value.toLowerCase();
+      if (name === "static" || name === "relative" || name === "absolute" || name === "fixed") {
+        s.position = name;
+        return;
+      }
+      if (name === "sticky") {
+        s.position = "relative";
+        s.ledger.add("position 'sticky' -> relative (honest mapping)");
+        return;
+      }
+      s.ledger.add(`position '${name}' unsupported`);
+      return;
+    }
+    case "top":
+    case "right":
+    case "bottom":
+    case "left": {
+      const l = parseLength(value, ctx);
+      if (l === null) {
+        s.ledger.add(`${prop} value unsupported`);
+        return;
+      }
+      if (prop === "top")
+        s.top = l;
+      else if (prop === "right")
+        s.right = l;
+      else if (prop === "bottom")
+        s.bottom = l;
+      else
+        s.left = l;
+      return;
+    }
+    case "z-index": {
+      const v = value.filter((t2) => t2.type !== 10 /* Whitespace */ && t2.type !== 11 /* Comment */ && t2.type !== 23 /* Eof */);
+      if (v.length !== 1)
+        return;
+      const t = v[0];
+      if (t.type === 0 /* Ident */ && t.value.toLowerCase() === "auto") {
+        s.zIndex = "auto";
+        return;
+      }
+      if (t.type === 6 /* Number */ && Number.isInteger(t.num)) {
+        s.zIndex = t.num;
+        return;
+      }
+      s.ledger.add("z-index value unsupported (integer or auto)");
+      return;
+    }
+    case "overflow":
+    case "overflow-x":
+    case "overflow-y": {
+      const v = value.filter((t) => t.type !== 10 /* Whitespace */ && t.type !== 11 /* Comment */ && t.type !== 23 /* Eof */);
+      if (v.length === 0 || v.some((t) => t.type !== 0 /* Ident */)) {
+        s.ledger.add(`${prop} value unsupported`);
+        return;
+      }
+      const map = (name) => {
+        const n = name.toLowerCase();
+        if (n === "visible")
+          return "visible";
+        if (n === "hidden")
+          return "hidden";
+        if (n === "auto" || n === "scroll" || n === "clip")
+          return "hidden";
+        return null;
+      };
+      const first = map(v[0].value);
+      if (first === null) {
+        s.ledger.add(`${prop} '${v[0].value}' unsupported`);
+        return;
+      }
+      let second = first;
+      if (prop === "overflow" && v.length === 2) {
+        second = map(v[1].value);
+        if (second === null) {
+          s.ledger.add(`${prop} '${v[1].value}' unsupported`);
+          return;
+        }
+      }
+      if (prop === "overflow-x") {
+        s.overflowX = first;
+        if (first === "hidden" && v[0].value.toLowerCase() !== "hidden")
+          s.ledger.add(`overflow-x '${v[0].value}' -> hidden (clip model)`);
+        return;
+      }
+      if (prop === "overflow-y") {
+        s.overflowY = first;
+        if (first === "hidden" && v[0].value.toLowerCase() !== "hidden")
+          s.ledger.add(`overflow-y '${v[0].value}' -> hidden (clip model)`);
+        return;
+      }
+      s.overflowX = first;
+      s.overflowY = second;
+      if (v.length === 1 && v[0].value.toLowerCase() !== "hidden" && first === "hidden") {
+        s.ledger.add(`overflow '${v[0].value}' -> hidden (clip model)`);
+      }
+      return;
+    }
+    case "background-image": {
+      const parsed = parseBackgroundImage(value);
+      if (parsed === undefined) {
+        s.ledger.add("background-image value unsupported (url() or none)");
+        return;
+      }
+      s.backgroundImage = parsed;
+      return;
+    }
     case "text-decoration":
     case "text-decoration-line":
     case "text-transform":
     case "letter-spacing":
     case "word-spacing":
     case "text-indent":
-    case "overflow":
-    case "overflow-x":
-    case "overflow-y":
-    case "position":
-    case "top":
-    case "left":
-    case "right":
-    case "bottom":
-    case "z-index":
     case "background":
-    case "background-image":
     case "border-radius":
     case "list-style":
     case "list-style-type":
@@ -8753,6 +8900,13 @@ class FloatContext {
     return best;
   }
 }
+function intersectRects(a, b) {
+  if (a === null)
+    return b === null ? null : [b[0], b[1], b[2], b[3]];
+  if (b === null)
+    return [a[0], a[1], a[2], a[3]];
+  return [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
+}
 
 class LayoutEngine {
   styles;
@@ -8760,10 +8914,13 @@ class LayoutEngine {
   viewport;
   notes = [];
   effMemo = new Map;
-  constructor(styles, viewport, measurer) {
+  absFrames = [];
+  imageSize;
+  constructor(styles, viewport, measurer, imageSize = null) {
     this.styles = styles;
     this.viewport = viewport;
     this.measurer = measurer;
+    this.imageSize = imageSize;
   }
   styleOf(el) {
     const s = this.styles.get(el);
@@ -8895,6 +9052,8 @@ class LayoutEngine {
           continue;
         if (cs.float !== "none")
           continue;
+        if (cs.position === "absolute" || cs.position === "fixed")
+          continue;
         if (cs.display === "inline" || child.name === "br") {
           if (this.elementProducesInlineContent(child)) {
             sawInlineContent = true;
@@ -8953,6 +9112,15 @@ class LayoutEngine {
     return /\S/.test(data);
   }
   elementProducesInlineContent(el) {
+    if (el.name === "img" && el.ns === "") {
+      if ((getAttr(el, "alt")?.value ?? "").trim() !== "")
+        return true;
+      if (this.imageSize !== null && this.imageSize(el) !== null)
+        return true;
+      if (getAttr(el, "width") !== null || getAttr(el, "height") !== null)
+        return true;
+      return false;
+    }
     for (const child of el.children) {
       if (child.kind === 2 /* Text */) {
         const s = this.styleOf(el);
@@ -8966,6 +9134,8 @@ class LayoutEngine {
       if (cs.display === "none")
         continue;
       if (cs.float !== "none")
+        continue;
+      if (cs.position === "absolute" || cs.position === "fixed")
         continue;
       if (cs.display === "inline" || child.name === "br") {
         if (child.name === "br")
@@ -8994,10 +9164,20 @@ class LayoutEngine {
       return { root: null, notes: this.notes };
     }
     const fctx = new FloatContext;
+    const icbFrame = { el: null, box: null, clipIn: null, pending: [] };
+    this.absFrames.push(icbFrame);
     const root = this.layoutBlockBox(rootEl, s, 0, 0, this.viewport.width, this.viewport.height, fctx, true, null, true);
+    this.absFrames.pop();
+    if (icbFrame.pending.length > 0 && root !== null) {
+      const vp = [0, 0, this.viewport.width, this.viewport.height];
+      for (const entry of icbFrame.pending) {
+        const ab = this.layoutAbsoluteBox(entry, { x: 0, y: 0, w: this.viewport.width, h: this.viewport.height }, null, vp);
+        root.children.push(ab);
+      }
+    }
     return { root, notes: this.notes };
   }
-  layoutBlockBox(el, s, marginEdgeX, marginEdgeY, cbW, cbH, fctx, isBfcRoot, widthOverride, isDocRoot = false) {
+  layoutBlockBox(el, s, marginEdgeX, marginEdgeY, cbW, cbH, fctx, isBfcRoot, widthOverride, isDocRoot = false, clipIn = null, heightOverride = null) {
     const type = s.float === "none" ? s.display === "inline-block" ? "inline-block" : "block" : "float";
     const box = {
       type,
@@ -9010,8 +9190,16 @@ class LayoutEngine {
       children: [],
       runs: [],
       notes: [],
-      float: s.float
+      float: s.float,
+      clipOverride: null,
+      image: null,
+      relativeDx: 0,
+      relativeDy: 0
     };
+    const isPositionedCb = s.position !== "static";
+    if (isPositionedCb) {
+      this.absFrames.push({ el, box, clipIn, pending: [] });
+    }
     let contentW;
     let ml;
     let mr;
@@ -9048,11 +9236,14 @@ class LayoutEngine {
     if (s.display === "inline-block" && widthOverride === null && s.width.type === "auto") {
       const shrink = this.shrinkToFitWidth(el, s, cbW);
       contentW = shrink;
-      contentHeight = this.layoutBlockChildren(el, s, box, contentLeft, contentTop, contentW, cbW, childCbH, new FloatContext, true).contentHeight;
+      contentHeight = this.layoutBlockChildren(el, s, box, contentLeft, contentTop, contentW, cbW, childCbH, new FloatContext, true, clipIn).contentHeight;
     } else {
-      const childLayout = this.layoutBlockChildren(el, s, box, contentLeft, contentTop, contentW, cbW, childCbH, fctx, isBfcRoot || s.float !== "none" || s.display === "inline-block");
+      const childLayout = this.layoutBlockChildren(el, s, box, contentLeft, contentTop, contentW, cbW, childCbH, fctx, isBfcRoot || s.float !== "none" || s.display === "inline-block", clipIn);
       contentHeight = childLayout.contentHeight;
       box.lastPending = childLayout.lastPending;
+    }
+    if (heightOverride !== null) {
+      contentHeight = Math.max(0, heightOverride);
     }
     let usedContentH = contentHeight;
     if (s.height.type === "px") {
@@ -9089,9 +9280,21 @@ class LayoutEngine {
       }
       return own;
     })();
+    if (isPositionedCb) {
+      const frame = this.absFrames.pop();
+      this.layoutPendingAbsolutes(frame);
+    }
+    if (s.position === "relative") {
+      const dx = s.left.type !== "auto" ? resolveLen(s.left, cbW) : s.right.type !== "auto" ? -resolveLen(s.right, cbW) : 0;
+      const dy = s.top.type !== "auto" ? resolveLen(s.top, cbW) : s.bottom.type !== "auto" ? -resolveLen(s.bottom, cbW) : 0;
+      box.relativeDx = dx;
+      box.relativeDy = dy;
+      if (dx !== 0 || dy !== 0)
+        this.translateBox(box, dx, dy);
+    }
     return box;
   }
-  layoutBlockChildren(el, s, box, contentLeft, contentTop, contentW, cbW, cbH, fctx, isBfc) {
+  layoutBlockChildren(el, s, box, contentLeft, contentTop, contentW, cbW, cbH, fctx, isBfc, clipIn = null) {
     const ptUsed = Math.max(0, edge(s.paddingTop, cbW));
     const btUsed = LayoutEngine.usedBorderWidth(s, "top");
     const gCollapsesTop = !isBfc && ptUsed === 0 && btUsed === 0;
@@ -9126,14 +9329,34 @@ class LayoutEngine {
         const cs = this.styleOf(node);
         if (cs.display === "none")
           continue;
+        if (cs.position === "absolute" || cs.position === "fixed") {
+          const frame = this.absFrames[this.absFrames.length - 1];
+          if (frame !== undefined) {
+            frame.pending.push({ el: node, style: cs, staticX: contentLeft, staticY: y + (pending ?? 0) });
+          } else {
+            this.note(box, "absolute/fixed element with no containing-block frame (defensive skip)");
+          }
+          continue;
+        }
         if (cs.float !== "none") {
           this.floatOriginX = contentLeft;
-          const fb = this.layoutFloat(node, cs, contentW, cbH, fctx, y + (pending ?? 0));
+          const fb = this.layoutFloat(node, cs, contentW, cbH, fctx, y + (pending ?? 0), clipIn);
           box.children.push(fb);
           continue;
         }
+        if (node.name === "img" && node.ns === "") {
+          const imgBox = this.layoutImageElement(node, cs, contentW, cbH, clipIn);
+          if (imgBox !== null) {
+            items.push({ kind: "box", box: imgBox, style: cs, node });
+          } else {
+            const alt = getAttr(node, "alt")?.value ?? "";
+            if (alt !== "")
+              this.appendAltWords(alt, cs, node, items);
+          }
+          continue;
+        }
         if (cs.display === "inline-block") {
-          const ib = this.layoutInlineBlock(node, cs, contentW, cbH);
+          const ib = this.layoutInlineBlock(node, cs, contentW, cbH, clipIn);
           items.push({ kind: "box", box: ib, style: cs, node });
           continue;
         }
@@ -9152,7 +9375,7 @@ class LayoutEngine {
           const before = pending;
           pending = collapseMargins(collapseMargins(before, m.mtE), m.mbE);
           const borderTopWanted = y + pending;
-          const childBox2 = this.layoutBlockBox(node, cs, contentLeft, borderTopWanted - m.mtE, contentW, cbH, fctx, false, null);
+          const childBox2 = this.layoutBlockBox(node, cs, contentLeft, borderTopWanted - m.mtE, contentW, cbH, fctx, false, null, false, clipIn);
           box.children.push(childBox2);
           continue;
         }
@@ -9192,8 +9415,8 @@ class LayoutEngine {
             marginEdgeY = y;
           }
         }
-        const childBox = this.layoutBlockBox(node, cs, contentLeft, marginEdgeY, contentW, cbH, fctx, false, null);
-        const actualTop = childBox.y;
+        const childBox = this.layoutBlockBox(node, cs, contentLeft, marginEdgeY, contentW, cbH, fctx, false, null, false, clipIn);
+        const actualTop = childBox.y - childBox.relativeDy;
         const shift = borderTop - actualTop;
         if (shift !== 0)
           this.translateBox(childBox, 0, shift);
@@ -9222,6 +9445,9 @@ class LayoutEngine {
   translateBox(b, dx, dy) {
     b.x += dx;
     b.y += dy;
+    if (b.clipOverride !== null) {
+      b.clipOverride = [b.clipOverride[0] + dx, b.clipOverride[1] + dy, b.clipOverride[2] + dx, b.clipOverride[3] + dy];
+    }
     for (const c of b.children)
       this.translateBox(c, dx, dy);
     for (const r of b.runs) {
@@ -9274,7 +9500,11 @@ class LayoutEngine {
       children: [],
       runs: [],
       notes: [],
-      float: "none"
+      float: "none",
+      clipOverride: null,
+      image: null,
+      relativeDx: 0,
+      relativeDy: 0
     };
     const placed = [];
     for (const it of items) {
@@ -9332,7 +9562,11 @@ class LayoutEngine {
         children: [],
         runs: [],
         notes: [],
-        float: "none"
+        float: "none",
+        clipOverride: null,
+        image: null,
+        relativeDx: 0,
+        relativeDy: 0
       };
       const baseline = lineTop + line.ascent;
       const lineBottom = lineTop + lineH;
@@ -9390,7 +9624,9 @@ class LayoutEngine {
           children: [],
           runs: [],
           notes: [],
-          float: "none"
+          float: "none",
+          clipOverride: null,
+          image: null
         };
         ab.children.push(empty);
         ab.height += lh2;
@@ -9503,6 +9739,13 @@ class LayoutEngine {
   }
   shrinkToFitWidth(el, s, cbW) {
     const avail = Math.max(0, cbW - this.horizExtra(s, cbW));
+    if (el.name === "img" && el.ns === "") {
+      const size = this.imageBoxSize(el, s, cbW, null);
+      if (size !== null) {
+        const w2 = s.boxSizing === "border-box" ? size.w - this.horizExtra(s, cbW) : size.w;
+        return Math.max(0, Math.min(w2, avail));
+      }
+    }
     const maxC = this.maxContentWidth(el, s, cbW);
     const minC = this.minContentWidth(el, s, cbW);
     const w = Math.min(Math.max(minC, Math.min(maxC, avail)), avail);
@@ -9539,6 +9782,29 @@ class LayoutEngine {
         const cs = this.styleOf(n);
         if (cs.display === "none" || cs.float !== "none")
           continue;
+        if (cs.position === "absolute" || cs.position === "fixed")
+          continue;
+        if (n.name === "img" && n.ns === "") {
+          if (sum > 0) {
+            blockMax = Math.max(blockMax, sum);
+            sum = 0;
+          }
+          const size = this.imageBoxSize(n, cs, cbW, null);
+          const extra2 = this.horizExtra(cs, cbW);
+          if (size !== null) {
+            blockMax = Math.max(blockMax, size.w + extra2);
+          } else {
+            const alt = getAttr(n, "alt")?.value ?? "";
+            let altW = 0;
+            for (const p of alt.split(/\s+/)) {
+              if (p !== "")
+                altW += this.measurer(p, cs).width;
+            }
+            altW += Math.max(0, alt.split(/\s+/).filter((p) => p !== "").length - 1) * this.measurer(" ", cs).width;
+            blockMax = Math.max(blockMax, altW + extra2);
+          }
+          continue;
+        }
         if (cs.display === "inline") {
           walk(n.children, cs);
           continue;
@@ -9586,6 +9852,20 @@ class LayoutEngine {
         const cs = this.styleOf(n);
         if (cs.display === "none" || cs.float !== "none")
           continue;
+        if (cs.position === "absolute" || cs.position === "fixed")
+          continue;
+        if (n.name === "img" && n.ns === "") {
+          const size = this.imageBoxSize(n, cs, cbW, null);
+          if (size !== null) {
+            blockMax = Math.max(blockMax, size.w + this.horizExtra(cs, cbW));
+          } else {
+            for (const p of (getAttr(n, "alt")?.value ?? "").split(/\s+/)) {
+              if (p !== "")
+                longest = Math.max(longest, this.measurer(p, cs).width);
+            }
+          }
+          continue;
+        }
         if (cs.display === "inline") {
           walk(n.children, cs);
           continue;
@@ -9598,7 +9878,7 @@ class LayoutEngine {
     walk(el.children, s);
     return Math.max(longest, blockMax);
   }
-  layoutInlineBlock(el, s, cbW, cbH) {
+  layoutInlineBlock(el, s, cbW, cbH, clipIn = null) {
     let width = null;
     if (s.width.type !== "auto") {
       const w = Math.max(0, edge(s.width, cbW));
@@ -9610,27 +9890,98 @@ class LayoutEngine {
     } else {
       width = this.shrinkToFitWidth(el, s, cbW);
     }
-    const box = this.layoutBlockBox(el, s, 0, 0, cbW, cbH, new FloatContext, true, width);
+    const box = this.layoutBlockBox(el, s, 0, 0, cbW, cbH, new FloatContext, true, width, false, clipIn);
     return box;
   }
-  layoutFloat(el, s, cbW, cbH, fctx, desiredMarginEdgeY) {
+  imageBoxSize(el, s, cbW, cbH) {
+    const attrW = LayoutEngine.attrPx(getAttr(el, "width")?.value);
+    const attrH = LayoutEngine.attrPx(getAttr(el, "height")?.value);
+    const cssW = s.width.type === "px" ? Math.max(0, s.width.v) : s.width.type === "percent" ? Math.max(0, cbW * s.width.v / 100) : null;
+    const cssH = s.height.type === "px" ? Math.max(0, s.height.v) : s.height.type === "percent" && cbH !== null ? Math.max(0, cbH * s.height.v / 100) : null;
+    let w = cssW ?? attrW;
+    let h = cssH ?? attrH;
+    const natural = el.name === "img" && el.ns === "" && this.imageSize !== null ? this.imageSize(el) : null;
+    if (w !== null && h !== null)
+      return { w, h };
+    if (natural !== null && natural.width > 0 && natural.height > 0) {
+      if (w !== null && h === null)
+        h = Math.max(1, Math.round(natural.height * w / natural.width));
+      else if (h !== null && w === null)
+        w = Math.max(1, Math.round(natural.width * h / natural.height));
+      else {
+        w = natural.width;
+        h = natural.height;
+      }
+      return { w, h };
+    }
+    return null;
+  }
+  static attrPx(v) {
+    if (v === undefined)
+      return null;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0 || !Number.isInteger(n))
+      return null;
+    return n;
+  }
+  layoutImageElement(el, s, cbW, cbH, clipIn) {
+    const size = this.imageBoxSize(el, s, cbW, cbH);
+    if (size === null)
+      return null;
+    const dims = this.resolveContentWidth(s, cbW);
+    const horizExtra = dims.pl + dims.pr + dims.bl + dims.br;
+    const vertExtra = dims.pt + dims.pb + dims.bt + dims.bb;
+    const contentW = s.boxSizing === "border-box" ? Math.max(0, size.w - horizExtra) : size.w;
+    const contentH = s.boxSizing === "border-box" ? Math.max(0, size.h - vertExtra) : size.h;
+    const box = this.layoutBlockBox(el, s, 0, 0, cbW, cbH, new FloatContext, true, contentW, false, clipIn, contentH);
+    const src = getAttr(el, "src")?.value ?? null;
+    if (src !== null && src !== "")
+      box.image = src;
+    return box;
+  }
+  appendAltWords(alt, style, node, items) {
+    const parts = alt.split(/\s+/).filter((p) => p !== "");
+    for (let i = 0;i < parts.length; i++) {
+      items.push({ kind: "word", text: parts[i], style, node, spaceBefore: i > 0, spaceAfter: i < parts.length - 1 });
+    }
+  }
+  layoutFloat(el, s, cbW, cbH, fctx, desiredMarginEdgeY, clipIn = null) {
     const side = s.float === "right" ? "right" : "left";
     let width = null;
-    if (s.width.type !== "auto") {
-      const w = Math.max(0, edge(s.width, cbW));
-      if (s.boxSizing === "border-box") {
-        const extra = Math.max(0, edge(s.paddingLeft, cbW)) + Math.max(0, edge(s.paddingRight, cbW)) + LayoutEngine.usedBorderWidth(s, "left") + LayoutEngine.usedBorderWidth(s, "right");
-        width = Math.max(0, w - extra);
-      } else {
-        width = w;
+    let heightOverride = null;
+    let imageSrc = null;
+    if (el.name === "img" && el.ns === "" && s.width.type === "auto") {
+      const size = this.imageBoxSize(el, s, cbW, cbH);
+      if (size !== null) {
+        const dims = this.resolveContentWidth(s, cbW);
+        const horizExtra = dims.pl + dims.pr + dims.bl + dims.br;
+        const vertExtra = dims.pt + dims.pb + dims.bt + dims.bb;
+        width = s.boxSizing === "border-box" ? Math.max(0, size.w - horizExtra) : size.w;
+        heightOverride = s.boxSizing === "border-box" ? Math.max(0, size.h - vertExtra) : size.h;
+        const src = getAttr(el, "src")?.value ?? null;
+        if (src !== null && src !== "")
+          imageSrc = src;
       }
-      if (width > cbW) {
-        width = Math.min(width, cbW);
-      }
-    } else {
-      width = this.shrinkToFitWidth(el, s, cbW);
     }
-    const box = this.layoutBlockBox(el, s, 0, 0, cbW, cbH, new FloatContext, true, width);
+    if (width === null) {
+      if (s.width.type !== "auto") {
+        const w = Math.max(0, edge(s.width, cbW));
+        if (s.boxSizing === "border-box") {
+          const extra = Math.max(0, edge(s.paddingLeft, cbW)) + Math.max(0, edge(s.paddingRight, cbW)) + LayoutEngine.usedBorderWidth(s, "left") + LayoutEngine.usedBorderWidth(s, "right");
+          width = Math.max(0, w - extra);
+        } else {
+          width = w;
+        }
+        if (width > cbW) {
+          width = Math.min(width, cbW);
+        }
+      } else {
+        width = this.shrinkToFitWidth(el, s, cbW);
+      }
+    }
+    const box = this.layoutBlockBox(el, s, 0, 0, cbW, cbH, new FloatContext, true, width, false, clipIn, heightOverride);
+    if (imageSrc !== null)
+      box.image = imageSrc;
     const mt = s.marginTop.type === "auto" ? 0 : Math.max(0, edge(s.marginTop, cbW));
     const mb = s.marginBottom.type === "auto" ? 0 : Math.max(0, edge(s.marginBottom, cbW));
     const ml = s.marginLeft.type === "auto" ? 0 : Math.max(0, edge(s.marginLeft, cbW));
@@ -9694,9 +10045,99 @@ class LayoutEngine {
     return box;
   }
   floatOriginX = 0;
+  layoutPendingAbsolutes(frame) {
+    if (frame.pending.length === 0 || frame.box === null)
+      return;
+    const fb = frame.box;
+    const bl = LayoutEngine.usedBorderWidth(fb.style, "left");
+    const br = LayoutEngine.usedBorderWidth(fb.style, "right");
+    const bt = LayoutEngine.usedBorderWidth(fb.style, "top");
+    const bb = LayoutEngine.usedBorderWidth(fb.style, "bottom");
+    const padRect = [
+      fb.x + bl,
+      fb.y + bt,
+      fb.x + fb.width - br,
+      fb.y + fb.height - bb
+    ];
+    const clipsContent = fb.style.overflowX === "hidden" || fb.style.overflowY === "hidden";
+    const childClip = clipsContent ? intersectRects(frame.clipIn, padRect) : frame.clipIn;
+    const vp = [0, 0, this.viewport.width, this.viewport.height];
+    for (const entry of frame.pending) {
+      if (entry.style.position === "fixed") {
+        const ab2 = this.layoutAbsoluteBox(entry, { x: 0, y: 0, w: this.viewport.width, h: this.viewport.height }, null, vp);
+        fb.children.push(ab2);
+        continue;
+      }
+      const ab = this.layoutAbsoluteBox(entry, { x: padRect[0], y: padRect[1], w: padRect[2] - padRect[0], h: padRect[3] - padRect[1] }, childClip, vp);
+      fb.children.push(ab);
+    }
+    frame.pending = [];
+  }
+  layoutAbsoluteBox(entry, cb, clip, vp) {
+    const el = entry.el;
+    const s = entry.style;
+    let contentW;
+    if (s.width.type !== "auto") {
+      const raw = edge(s.width, cb.w);
+      const extra = Math.max(0, edge(s.paddingLeft, cb.w)) + Math.max(0, edge(s.paddingRight, cb.w)) + LayoutEngine.usedBorderWidth(s, "left") + LayoutEngine.usedBorderWidth(s, "right");
+      contentW = s.boxSizing === "border-box" ? Math.max(0, raw - extra) : Math.max(0, raw);
+    } else {
+      contentW = this.shrinkToFitWidth(el, s, cb.w);
+    }
+    const mt = s.marginTop.type === "auto" ? 0 : edge(s.marginTop, cb.w);
+    const mb = s.marginBottom.type === "auto" ? 0 : edge(s.marginBottom, cb.w);
+    const ml = s.marginLeft.type === "auto" ? 0 : edge(s.marginLeft, cb.w);
+    const mr = s.marginRight.type === "auto" ? 0 : edge(s.marginRight, cb.w);
+    let heightOverride = null;
+    let imageSrc = null;
+    if (el.name === "img" && el.ns === "") {
+      const size = this.imageBoxSize(el, s, cb.w, cb.h);
+      if (size !== null) {
+        const dimsA = this.resolveContentWidth(s, cb.w);
+        const vertExtraA = dimsA.pt + dimsA.pb + dimsA.bt + dimsA.bb;
+        heightOverride = s.boxSizing === "border-box" ? Math.max(0, size.h - vertExtraA) : size.h;
+        const src = getAttr(el, "src")?.value ?? null;
+        if (src !== null && src !== "")
+          imageSrc = src;
+      }
+    }
+    const box = this.layoutBlockBox(el, s, 0, 0, cb.w, cb.h, new FloatContext, true, contentW, false, clip, heightOverride);
+    if (imageSrc !== null)
+      box.image = imageSrc;
+    const outerW = box.width + ml + mr;
+    const outerH = box.height + mt + mb;
+    let x;
+    if (s.left.type !== "auto") {
+      x = cb.x + edge(s.left, cb.w) + ml;
+    } else if (s.right.type !== "auto") {
+      x = cb.x + cb.w - edge(s.right, cb.w) - mr - box.width;
+    } else {
+      x = entry.staticX + ml;
+    }
+    let y;
+    if (s.top.type !== "auto") {
+      y = cb.y + edge(s.top, cb.w) + mt;
+    } else if (s.bottom.type !== "auto") {
+      y = cb.y + cb.h - edge(s.bottom, cb.w) - mb - box.height;
+    } else {
+      y = entry.staticY + mt;
+    }
+    if (s.top.type !== "auto" && s.bottom.type !== "auto" && s.height.type === "auto") {
+      const targetBorderH = cb.h - edge(s.top, cb.w) - edge(s.bottom, cb.w) - mt - mb;
+      if (Number.isFinite(targetBorderH) && targetBorderH > box.height) {
+        box.height = targetBorderH;
+      }
+    }
+    const dx = x - box.x;
+    const dy = y - box.y;
+    if (dx !== 0 || dy !== 0)
+      this.translateBox(box, dx, dy);
+    box.clipOverride = s.position === "fixed" ? null : intersectRects(clip, vp);
+    return box;
+  }
 }
-function layoutDocument(doc, viewport, styles, measurer) {
-  const engine = new LayoutEngine(styles, viewport, measurer);
+function layoutDocument(doc, viewport, styles, measurer, options = {}) {
+  const engine = new LayoutEngine(styles, viewport, measurer, options.imageSize ?? null);
   return engine.layoutDocument(doc);
 }
 // src/host/eventloop.ts

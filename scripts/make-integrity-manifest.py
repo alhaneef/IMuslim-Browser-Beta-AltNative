@@ -25,7 +25,7 @@ import sys
 
 # Fixed staging order (also documents the required asset set).
 STAGED = [
-    ("birr-engine.js", "BirrBrowserEngine dist bundle (BirrBrowserEngine-Modern-Lightweight-Browser-Engine-Beta, main=032d4a8)"),
+    ("birr-engine.js", "BirrBrowserEngine dist bundle (BirrBrowserEngine-Modern-Lightweight-Browser-Engine-Beta, sha256 9650f3a0b2510ef3ffec831cbe5fd8cd0dd32c2d1f5b0f94ad3f9725b6aa35c8, rebuilt with bun run scripts/bundle.ts; bare-VM gate OK)"),
     ("alt-app.js", "AltNative app bundle (TypeScript in jsapp/, built by scripts/build-alt-app.sh)"),
     ("quran/chapters.json", "corpora/quran/chapters.json (114 surah index)"),
     ("quran/uthmani.json", "corpora/quran/uthmani.json (6236 ayat, Uthmani script)"),

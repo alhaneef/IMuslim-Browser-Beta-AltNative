@@ -244,7 +244,10 @@ class AltQuickJsHost(
         }
 
         fun storageSet(key: String, value: String) {
-            if (!capabilityGranted("storage")) return deny("storageSet", "storage")
+            if (!capabilityGranted("storage")) {
+                deny("storageSet", "storage")
+                return
+            }
             try {
                 storage.set(key, value)
             } catch (e: Exception) {
@@ -253,7 +256,10 @@ class AltQuickJsHost(
         }
 
         fun storageDelete(key: String) {
-            if (!capabilityGranted("storage")) return deny("storageDelete", "storage")
+            if (!capabilityGranted("storage")) {
+                deny("storageDelete", "storage")
+                return
+            }
             try {
                 storage.delete(key)
             } catch (e: Exception) {
@@ -335,7 +341,7 @@ class AltQuickJsHost(
             }
         }
 
-        if (!capabilityGranted("network")) {
+        if (!capabilities.contains("network")) {
             reject(nativeHandle, fetchId, "PERMISSION_DENIED", "network capability not granted")
             return
         }

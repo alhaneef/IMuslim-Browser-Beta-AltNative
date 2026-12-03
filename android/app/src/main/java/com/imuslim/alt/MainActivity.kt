@@ -186,7 +186,7 @@ class MainActivity : Activity() {
         val screen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#12402F"))
-            setPadding(dp(24))
+            setPadding(dp(24), dp(24), dp(24), dp(24))
         }
         val title = TextView(this).apply {
             text = "IMuslim Browser — AltNative"

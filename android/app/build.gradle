@@ -32,7 +32,10 @@ android {
         externalNativeBuild {
             cmake {
                 arguments '-DANDROID_STL=none'
-                cFlags '-std=c11'
+                // gnu11 (not c11): upstream QuickJS uses `asm volatile` (quickjs.c
+                // cpu_pause on aarch64), which strict ISO C11 does not declare.
+                // The vendored sources stay UNPATCHED; the dialect is the fix.
+                cFlags '-std=gnu11'
             }
         }
     }
