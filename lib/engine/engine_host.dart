@@ -28,6 +28,12 @@ class EngineCallException implements Exception {
   String toString() => 'EngineCallException: $message';
 }
 
+/// Honest load telemetry recorded once at VM boot and surfaced in the UI.
+class HostRuntimeStats {
+  int bundleBytes = 0;
+  int loadMillis = 0;
+}
+
 /// Raised when the engine bundle cannot be loaded at all.
 class EngineHostException implements Exception {
   EngineHostException(this.message);

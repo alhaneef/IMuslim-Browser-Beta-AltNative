@@ -467,6 +467,48 @@ globalThis.__birrCorpusSearch = function (query, limit) {
   return JSON.stringify(result);
 };
 
+/* ------------------- intl: hijri / salah / qibla / shape ----------------- */
+/* These bridges expose the engine's BIntl algorithms to Dart through the
+   JSON bridge. computeSalahTimes can legitimately return NaN minutes for
+   polar events; JSON.stringify maps NaN to null and the Dart bridge maps
+   null back to an undefined (absent) prayer time. No reimplementation in
+   Dart of any of these algorithms happens for browsing or app flows. */
+globalThis.__birrToHijri = function (arg) {
+  return BirrEngine.toHijri({ y: arg.y | 0, m: arg.m | 0, d: arg.d | 0 });
+};
+
+globalThis.__birrFromHijri = function (arg) {
+  return BirrEngine.fromHijri(arg.hy | 0, arg.hm | 0, arg.hd | 0);
+};
+
+globalThis.__birrHijriMonthLength = function (arg) {
+  return BirrEngine.hijriMonthLength(arg.hy | 0, arg.hm | 0);
+};
+
+globalThis.__birrUmmAlQuraRange = function () {
+  return BirrEngine.ummAlQuraGregorianRange();
+};
+
+globalThis.__birrComputeSalahTimes = function (arg) {
+  return BirrEngine.computeSalahTimes(arg);
+};
+
+globalThis.__birrComputeWithIqamah = function (arg) {
+  return BirrEngine.computeWithIqamah(arg.input, arg.iqamah);
+};
+
+globalThis.__birrQiblaBearing = function (arg) {
+  return BirrEngine.qiblaBearing(arg.lat, arg.lon);
+};
+
+globalThis.__birrQiblaBearingMagnetic = function (arg) {
+  return BirrEngine.qiblaBearingMagnetic(arg.lat, arg.lon, arg.declinationDeg);
+};
+
+globalThis.__birrShapeArabic = function (text) {
+  return BirrEngine.shapeArabic(String(text));
+};
+
 /* ----------------------- async task mailbox ----------------------------- */
 globalThis.__birrPending = {};
 

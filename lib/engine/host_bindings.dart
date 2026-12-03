@@ -5,17 +5,24 @@
 //   (SecureSocket / OS trust store). Redirects are NOT followed here: the
 //   engine's fetchDocument owns the redirect policy (max 20, method rewrite,
 //   cross-origin credential stripping) and drives this binding per hop.
-// - storage: durable key-value storage backed by Hive (app box "engineKv"),
-//   per the Edition B persistence law (sqflite/hive, nothing hardcoded).
+// - storage: durable key-value storage backed by sqflite (Edition B storage
+//   law: one SQLite layer, nothing hardcoded, nothing in memory that claims
+//   to be durable). The VM's keys live in the engine_kv table of the single
+//   app database (lib/data/app_db.dart).
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:hive/hive.dart';
+import 'package:sqflite/sqflite.dart' show ConflictAlgorithm, Database;
+
+import '../data/app_db.dart';
 
 /// Maximum response body bytes accepted by the Dart transport (defense in
 /// depth; the engine enforces its own limit in fetchDocument).
 const int birrHostMaxBodyBytes = 8 * 1024 * 1024;
+
+/// Opens (once) the SQLite database that backs the engine KV binding.
+Future<Database> openEngineKvDatabase() => openAppDatabase();
 
 /// Perform one HTTP hop requested by the engine VM.
 ///
@@ -55,7 +62,7 @@ Future<Map<String, dynamic>> hostHttpFetch(Map<String, dynamic> payload) async {
       });
     }
     final dynamic body = payload['body'];
-    if (method.toUpperCase() == 'POST' && body is String && body.isNotEmpty) {
+    if (body is String && body.isNotEmpty && (method.toUpperCase() == 'POST' || method.toUpperCase() == 'PUT')) {
       request.add(utf8.encode(body));
     }
     final HttpClientResponse response = await request.close().timeout(
@@ -97,30 +104,48 @@ Future<Map<String, dynamic>> hostHttpFetch(Map<String, dynamic> payload) async {
   }
 }
 
-/// Durable key-value operations requested by the engine VM, backed by Hive.
+/// Durable key-value operations requested by the engine VM, backed by sqflite.
 ///
 /// Payload: { op: 'get'|'set'|'delete'|'keys', key?, value? }
 Future<Map<String, dynamic>> hostKvOperation(Map<String, dynamic> payload) async {
   final String op = payload['op'] is String ? payload['op'] as String : '';
-  final Box<String> box = await Hive.openBox<String>('engineKv');
-  switch (op) {
-    case 'get':
-      final String key = payload['key'] is String ? payload['key'] as String : '';
-      return <String, dynamic>{'ok': true, 'found': box.containsKey(key), 'value': box.get(key) ?? ''};
-    case 'set':
-      final String key = payload['key'] is String ? payload['key'] as String : '';
-      final String value = payload['value'] is String ? payload['value'] as String : '';
-      await box.put(key, value);
-      return <String, dynamic>{'ok': true};
-    case 'delete':
-      final String key = payload['key'] is String ? payload['key'] as String : '';
-      await box.delete(key);
-      return <String, dynamic>{'ok': true};
-    case 'keys':
-      return <String, dynamic>{'ok': true, 'keys': box.keys.toList(growable: false)};
-    default:
-      return <String, dynamic>{'ok': false, 'error': 'UNKNOWN_OP', 'message': 'op "$op"'};
+  try {
+    final Database db = await openEngineKvDatabase();
+    switch (op) {
+      case 'get':
+        final String key = payload['key'] is String ? payload['key'] as String : '';
+        final List<Map<String, Object?>> rows = await db.query(
+          'engine_kv', where: 'key = ?', whereArgs: <String>[key], limit: 1);
+        final bool found = rows.isNotEmpty;
+        return <String, dynamic>{
+          'ok': true,
+          'found': found,
+          'value': found ? (rows.first['value'] as String? ?? '') : '',
+        };
+      case 'set':
+        final String key = payload['key'] is String ? payload['key'] as String : '';
+        final String value = payload['value'] is String ? payload['value'] as String : '';
+        await db.insert(
+          'engine_kv',
+          <String, Object?>{'key': key, 'value': value},
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+        return <String, dynamic>{'ok': true};
+      case 'delete':
+        final String key = payload['key'] is String ? payload['key'] as String : '';
+        await db.delete('engine_kv', where: 'key = ?', whereArgs: <String>[key]);
+        return <String, dynamic>{'ok': true};
+      case 'keys':
+        final List<Map<String, Object?>> rows = await db.query('engine_kv', columns: <String>['key']);
+        return <String, dynamic>{'ok': true, 'keys': rows.map((Map<String, Object?> r) => r['key']).toList()};
+      default:
+        return <String, dynamic>{'ok': false, 'error': 'UNKNOWN_OP', 'message': 'op "$op"'};
+    }
+  } catch (Object error) {
+    return <String, dynamic>{'ok': false, 'error': 'STORAGE', 'message': error.toString()};
   }
 }
 
-
+/// The engine VM's durable keys live in `engine_kv` of the single app
+/// database; the schema and every other table are owned by
+/// lib/data/app_db.dart (createAppTables).
