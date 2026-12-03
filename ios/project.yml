@@ -1,0 +1,22 @@
+# BismiLLAH Ar-Rahman Ar-Raheem. XcodeGen spec for the AltNative iOS shell.
+# XcodeGen (CI: xcodegen generate) — target AltBrowser, application, iOS.
+# Rendering is 100% UIKit (real views); scripting is JavaScriptCore (the iOS
+# system standalone JS VM — NOT a WebView); resources are the staged bundles
+# + real corpora, pinned by Resources/integrity-manifest.json.
+name: AltBrowser
+options: { bundleIdPrefix: com.imuslim.alt }
+targets:
+  AltBrowser:
+    type: application
+    platform: iOS
+    sources:
+      - AltBrowser
+      - path: Resources
+    settings:
+      base:
+        PRODUCT_NAME: AltBrowser
+        MARKETING_VERSION: 0.1.0
+        TARGETED_DEVICE_FAMILY: '1,2'
+        SWIFT_VERSION: '5.9'
+        INFOPLIST_FILE: AltBrowser/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
