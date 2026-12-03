@@ -1,0 +1,10 @@
+{
+  "appId": "com.imuslim.alt",
+  "appBundle": "alt-app.js",
+  "engineBundle": "birr-engine.js",
+  "contract": "globalThis.AltApp { mount(host), onEvent(json), navigate(url), openApp(name) } over globalThis.altHost",
+  "hostSurface": "__altNativeHost -> altHost (patch/event/httpFetch/now/log/storage*/encodeUtf8/decodeUtf8/capabilities)",
+  "capabilities": ["network", "storage", "events"],
+  "capabilityPolicy": "deny-by-default; every bridge call is checked against this list in AltQuickJsHost",
+  "edition": "AltNative (Kotlin shell, QuickJS JNI, BirrBrowserEngine bundle)"
+}

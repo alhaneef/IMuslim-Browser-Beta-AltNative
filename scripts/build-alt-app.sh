@@ -24,6 +24,12 @@ fail() { printf 'build-alt-app.sh: ERROR: %s\n' "$*" >&2; exit 1; }
 
 [ -f "${JSAPP}/src/main.ts" ] || fail "jsapp/src/main.ts missing"
 
+# The corpora module (jsapp/src/corpora.gen.ts) is generated from the real
+# corpora JSON before every build — deterministic, gitignored artifact.
+python3 "${REPO_ROOT}/scripts/gen-corpora-module.py" \
+    "${REPO_ROOT}/corpora" "${JSAPP}/src/corpora.gen.ts" \
+    || fail "corpora module generation failed"
+
 mkdir -p "$(dirname "$OUT")"
 
 bun build --target=browser --format=cjs --minify --define 'process.env.NODE_ENV:"production"' \

@@ -68,6 +68,9 @@ class AltViewRuntime(
     /** Views whose testID already has listeners wired (re-materialization safe). */
     private val wiredTargets = HashMap<View, String>()
 
+    /** Children requesting a LinearLayout "weight" from their JSON props. */
+    private val layoutWeights = HashMap<View, Double>()
+
     // ------------------------------------------------------------------
     // Patch entry point
     // ------------------------------------------------------------------
@@ -228,9 +231,12 @@ class AltViewRuntime(
         val base = child.layoutParams
         val width = base?.width ?: ViewGroup.LayoutParams.WRAP_CONTENT
         val height = base?.height ?: ViewGroup.LayoutParams.WRAP_CONTENT
-        val params: ViewGroup.MarginLayoutParams = when (parent) {
-            is LinearLayout -> LinearLayout.LayoutParams(width, height)
-            is FrameLayout -> FrameLayout.LayoutParams(width, height)
+        val weight = if (parent is LinearLayout) layoutWeights[child] else null
+        val params: ViewGroup.MarginLayoutParams = when {
+            parent is LinearLayout && weight != null ->
+                LinearLayout.LayoutParams(width, height, weight.toFloat())
+            parent is LinearLayout -> LinearLayout.LayoutParams(width, height)
+            parent is FrameLayout -> FrameLayout.LayoutParams(width, height)
             else -> ViewGroup.MarginLayoutParams(width, height)
         }
         if (gapDp > 0.0) {
@@ -313,6 +319,7 @@ class AltViewRuntime(
         }
         props.optDouble("elevation", -1.0).takeIf { it >= 0 }?.let { view.elevation = dp(it).toFloat() }
         props.optDouble("opacity", 1.0).takeIf { it < 1.0 }?.let { view.alpha = it.toFloat() }
+        props.optDouble("weight", -1.0).takeIf { it >= 0 }?.let { layoutWeights[view] = it }
 
         // ---- text-bearing views ----
         if (view is TextView) {
@@ -380,6 +387,7 @@ class AltViewRuntime(
     private fun gravityOf(name: String): Int = when (name) {
         "center" -> Gravity.CENTER
         "centerHorizontal" -> Gravity.CENTER_HORIZONTAL
+        "centerVertical" -> Gravity.CENTER_VERTICAL
         "start" -> Gravity.START
         "end" -> Gravity.END
         else -> Gravity.NO_GRAVITY

@@ -75,6 +75,12 @@ mkdir -p "${ASSETS_DIR}/quran" "${ASSETS_DIR}/hadith" "${ASSETS_DIR}/adhkar" "${
 
 stage() {
     local src="$1" dst_rel="$2"
+    if [ "$(cd "$(dirname "$src")" && pwd)/$(basename "$src")" = "${ASSETS_DIR}/${dst_rel}" ]; then
+        printf '  %-22s %9s bytes  %s (built in place)\n' "$dst_rel" \
+            "$(stat -c%s "${ASSETS_DIR}/${dst_rel}")" \
+            "$(sha256sum "${ASSETS_DIR}/${dst_rel}" | cut -d' ' -f1)"
+        return
+    fi
     cp "$src" "${ASSETS_DIR}/${dst_rel}"
     printf '  %-22s %9s bytes  %s\n' "$dst_rel" \
         "$(stat -c%s "${ASSETS_DIR}/${dst_rel}")" \
