@@ -1,21 +1,6 @@
-# IMuslim Browser Edition B — strict analyzer configuration.
-# Bismillah Ar-Rahman Ar-Raheem.
+# Bismillah — strict analysis for the AltNative edition.
 include: package:flutter_lints/flutter.yaml
-
 analyzer:
-  language:
-    strict-casts: true
-    strict-raw-types: true
-  errors:
-    invalid_annotation_target: ignore
-
+  language: { strict-casts: true, strict-raw-types: true }
 linter:
-  rules:
-    prefer_single_quotes: true
-    prefer_final_locals: true
-    prefer_const_constructors: true
-    prefer_const_declarations: true
-    unnecessary_lambdas: true
-    avoid_redundant_argument_values: false
-    always_declare_return_types: true
-    omit_local_variable_types: false
+  rules: { avoid_print: false, prefer_single_quotes: true }

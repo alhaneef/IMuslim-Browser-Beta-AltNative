@@ -366,6 +366,22 @@ globalThis.__birrLoadQuran = function (chaptersJson, ayatJson) {
   return flat.length;
 };
 
+/* Chunked Qur'an residency (used by the Dart corpus repository so no single
+   eval exceeds QuickJS source-size limits). */
+globalThis.__birrQuranBegin = function (chaptersJson) {
+  var chapters = JSON.parse(chaptersJson).chapters;
+  globalThis.__birrCorpora.quran = { chapters: chapters, ayat: [] };
+  return chapters.length;
+};
+
+globalThis.__birrQuranChunk = function (ayatJson) {
+  var q = globalThis.__birrCorpora.quran;
+  if (!q) { return -1; }
+  var list = JSON.parse(ayatJson);
+  for (var i = 0; i < list.length; i++) { q.ayat.push(list[i]); }
+  return q.ayat.length;
+};
+
 globalThis.__birrHadithBegin = function (name, metadataJson) {
   var metadata = JSON.parse(metadataJson);
   globalThis.__birrCorpora.hadith[String(name)] = { name: String(name), sections: metadata.sections || {}, hadiths: [], done: false };

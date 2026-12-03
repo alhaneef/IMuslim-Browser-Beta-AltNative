@@ -194,6 +194,11 @@ Future<List<Map<String, Object?>>> loadKhatmProgress() async {
   return db.query('khatm_progress', orderBy: 'completed_at DESC');
 }
 
+Future<void> deleteKhatmRow(int id) async {
+  final Database db = await openAppDatabase();
+  await db.delete('khatm_progress', where: 'id = ?', whereArgs: <int>[id]);
+}
+
 Future<void> clearKhatmProgress() async {
   final Database db = await openAppDatabase();
   await db.delete('khatm_progress');

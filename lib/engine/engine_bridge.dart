@@ -82,14 +82,20 @@ class EngineBridge {
     throw EngineCallException('page fetch returned ${value?.runtimeType ?? 'null'}');
   }
 
-  /// Load the Qur'an corpus into the VM (chapters + ayat JSON strings).
-  Future<int> loadQuranCorpus(String chaptersJson, String ayatJson) async {
-    final dynamic value = await EngineHost.instance.evalJson(
-      '__birrLoadQuran(${jsonEncode(chaptersJson)}, ${jsonEncode(ayatJson)})',
-    );
-    if (value is int) return value;
+  /// Load the Qur'an corpus into the VM (chunked residency: chapters first,
+  /// then ayat in chunks so no single eval exceeds QuickJS source limits).
+  Future<int> quranCorpusBegin(String chaptersJson) async {
+    final dynamic value = await EngineHost.instance
+        .evalJson('__birrQuranBegin(${jsonEncode(chaptersJson)})');
     if (value is num) return value.toInt();
-    throw EngineCallException('quran load returned ${value?.runtimeType ?? 'null'}');
+    throw EngineCallException('quran begin returned ${value?.runtimeType ?? 'null'}');
+  }
+
+  Future<int> quranCorpusChunk(String ayatJson) async {
+    final dynamic value = await EngineHost.instance
+        .evalJson('__birrQuranChunk(${jsonEncode(ayatJson)})');
+    if (value is num) return value.toInt();
+    return -1;
   }
 
   /// Begin a chunked hadith corpus load (sections metadata first).

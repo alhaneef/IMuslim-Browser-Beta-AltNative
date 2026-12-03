@@ -1,7 +1,7 @@
-// Sakina theme — Edition B visual identity.
+// Sakina theme — Edition B visual identity (the ONE theme file).
 // Bismillah Ar-Rahman Ar-Raheem.
 //
-// Palette (binding, from the Edition B spec):
+// Palette (binding, from the Edition B spec; no indigo, no blue, no emoji):
 //   primary  #05B34D  (sakina green)
 //   accent   #F2B91C  (warm gold)
 //   dark     #181F25  (ink, dark scaffold)
