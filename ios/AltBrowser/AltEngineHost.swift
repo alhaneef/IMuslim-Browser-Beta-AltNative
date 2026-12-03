@@ -17,6 +17,7 @@
 
 import Foundation
 import JavaScriptCore
+import UIKit
 
 final class AltEngineHost {
     private let context: JSContext
@@ -60,7 +61,8 @@ final class AltEngineHost {
                 }
                 self.context.evaluateScript(engineBundle, withSourceURL: URL(string: "birr-engine.js"))
                 self.context.evaluateScript(appBundle, withSourceURL: URL(string: "alt-app.js"))
-                let hasAltApp = self.context.globalObject.objectForKeyedProperty("AltApp").isDefined
+                let altApp = self.context.globalObject.objectForKeyedSubscript("AltApp")
+                let hasAltApp = !altApp.isUndefined
                 DispatchQueue.main.async {
                     if !hasAltApp {
                         completion("alt-app.js did not define the global AltApp object")
@@ -92,55 +94,55 @@ final class AltEngineHost {
         let host = JSValue(newObjectIn: context)!
         let ctx = context
 
-        host.setObject({ [weak self] json in
+        host.setObject({ [weak self] (json: Any) in
             self?.applier.applyPatches(json as? String ?? "[]")
         }, forKeyedSubscript: "patch")
 
         host.setObject({ Date().timeIntervalSince1970 * 1000.0 }, forKeyedSubscript: "now")
 
-        host.setObject({ message in
+        host.setObject({ (message: Any) in
             NSLog("[birrHost] %@", message as? String ?? "")
         }, forKeyedSubscript: "log")
 
-        host.setObject({ [weak self] name, payload in
+        host.setObject({ [weak self] (name: Any, payload: Any) in
             NSLog("[hostEvent] %@ %@", name as? String ?? "", payload as? String ?? "")
         }, forKeyedSubscript: "event")
 
         host.setObject(capabilities.map { $0 }.sorted(), forKeyedSubscript: "capabilities")
-        host.setObject({ [weak self] name in
+        host.setObject({ [weak self] (name: Any) in
             (self?.capabilities.contains(name as? String ?? "") ?? false)
         }, forKeyedSubscript: "isCapabilityGranted")
 
-        host.setObject({ [weak self] name in
+        host.setObject({ [weak self] (name: Any) in
             self?.readAssetString(name as? String ?? "")
         }, forKeyedSubscript: "readAsset")
 
-        host.setObject({ [weak self] key in
+        host.setObject({ [weak self] (key: Any) in
             let k = key as? String ?? ""
             return self?.storage.get(k) ?? JSValue(undefinedIn: ctx)
         }, forKeyedSubscript: "storageGet")
 
-        host.setObject({ [weak self] key, value in
+        host.setObject({ [weak self] (key: Any, value: Any) in
             self?.storage.set(key as? String ?? "", value as? String ?? "")
         }, forKeyedSubscript: "storageSet")
 
-        host.setObject({ [weak self] key in
+        host.setObject({ [weak self] (key: Any) in
             self?.storage.delete(key as? String ?? "")
         }, forKeyedSubscript: "storageDelete")
 
-        host.setObject({ [weak self] prefix in
+        host.setObject({ [weak self] (prefix: Any) in
             (self?.storage.keys(prefix as? String ?? "") ?? [])
         }, forKeyedSubscript: "storageKeys")
 
-        host.setObject({ s in (s as? String ?? "").data(using: .utf8) ?? Data() },
+        host.setObject({ (s: Any) in (s as? String ?? "").data(using: .utf8) ?? Data() },
                        forKeyedSubscript: "encodeUtf8")
-        host.setObject({ data in
+        host.setObject({ (data: Any) in
             guard let d = data as? Data else { return "" }
             return String(data: d, encoding: .utf8) ?? ""
         }, forKeyedSubscript: "decodeUtf8")
 
         // httpFetch: real URLSession fetch resolving a JS Promise (platform TLS).
-        host.setObject({ [weak self] url, options in
+        host.setObject({ [weak self] (url: Any, options: Any) in
             let promise = JSValue(newPromiseIn: ctx)!
             self?.performFetch(url: url as? String ?? "", options: options, promise: promise)
             return promise
@@ -196,7 +198,7 @@ final class AltEngineHost {
     }
 
     private func installTimers() {
-        context.globalObject.setObject({ [weak self] fn, ms in
+        context.globalObject.setObject({ [weak self] (fn: Any, ms: Any) in
             guard let self = self else { return 0 }
             self.nextTimerID += 1
             let id = self.nextTimerID
@@ -208,7 +210,7 @@ final class AltEngineHost {
             self.timers[id] = timer
             return id
         }, forKeyedSubscript: "setTimeout")
-        context.globalObject.setObject({ [weak self] id in
+        context.globalObject.setObject({ [weak self] (id: Any) in
             if let i = id as? Int { self?.timers[i]?.invalidate(); self?.timers.removeValue(forKey: i) }
         }, forKeyedSubscript: "clearTimeout")
     }
