@@ -68,8 +68,7 @@ final class AltEngineHost {
                         completion("alt-app.js did not define the global AltApp object")
                         return
                     }
-                    let mount = JSValue(object: "AltApp.mount(birrHost)", in: self.context)!
-                    mount.call()
+                    _ = self.context.evaluateScript("AltApp.mount(birrHost)")
                     let exception = self.context.exception
                     completion(exception?.toString())
                 }
@@ -146,7 +145,7 @@ final class AltEngineHost {
 
         // httpFetch: real URLSession fetch resolving a JS Promise (platform TLS).
         host.setObject({ [weak self] (url: Any, options: Any) -> Any in
-            let promise = JSValue(newPromiseIn: ctx, fromExecutor: { _ in })
+            let promise = JSValue(newPromiseIn: ctx, fromExecutor: { (_, _) in })
             self?.performFetch(url: url as? String ?? "", options: options, promise: promise)
             return promise
         }, forKeyedSubscript: "httpFetch")
