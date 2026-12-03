@@ -1,54 +1,19 @@
-# Miscellaneous
-*.class
+# IMuslim Browser AltNative — build hygiene
 *.log
 *.pyc
-*.swp
 .DS_Store
-.atom/
-.build/
-.buildlog/
-.history
-.svn/
-.swiftpm/
-migrate_working_dir/
 
-# IntelliJ related
-*.iml
-*.ipr
-*.iws
-.idea/
+# Gradle / Android build outputs and local machine config
+.gradle/
+build/
+local.properties
+*.keystore.txt
 
-# VS Code
-.vscode/
+# Vendored QuickJS upstream sources (staged by scripts/vendor-quickjs.sh, never committed)
+android/app/src/main/cpp/quickjs/
 
-# Flutter/Dart/Pub related
-**/doc/api/
-**/ios/Flutter/.last_build_id
-.dart_tool/
-.flutter-plugins
-.flutter-plugins-dependencies
-.packages
-.pub-cache/
-.pub/
-/build/
-.flutter-plugins
-.flutter-plugins-dependencies
+# Generated TypeScript corpora module (deterministic from committed corpora/)
+jsapp/src/corpora.gen.ts
 
-# Symbolication related
-app.*.symbols
-
-# Obfuscation related
-app.*.map.json
-
-# Android Studio build artifacts
-/android/app/debug
-/android/app/profile
-/android/app/release
-
-# Signing material must never be committed
-key.properties
-android/app/birr-upload-keystore.jks
-android/key.properties
-
-# Local test scratch
-/coverage/
+# C/C++ build intermediates
+.cxx/

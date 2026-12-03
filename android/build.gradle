@@ -1,18 +1,8 @@
-allprojects {
-    repositories {
-        google()
-        mavenCentral()
-    }
-}
+// build.gradle — root build script for the AltNative Android shell.
+//
+// BismiLLAH Ar-Rahman Ar-Raheem.
 
-rootProject.buildDir = "../build"
-subprojects {
-    project.buildDir = "${rootProject.buildDir}/${project.name}"
-}
-subprojects {
-    project.evaluationDependsOn(":app")
-}
-
-tasks.register("clean", Delete) {
-    delete rootProject.buildDir
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+    id 'org.jetbrains.kotlin.android' version '1.9.24' apply false
 }

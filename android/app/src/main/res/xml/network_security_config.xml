@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BismiLLAH Ar-Rahman Ar-Raheem.
+     Cleartext HTTP is denied by policy: the transport is platform TLS only. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

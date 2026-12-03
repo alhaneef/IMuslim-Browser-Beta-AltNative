@@ -1,74 +1,83 @@
+// app/build.gradle — IMuslim Browser AltNative application module.
+//
+// BismiLLAH Ar-Rahman Ar-Raheem.
+//
+// The module compiles:
+//   - Kotlin native shell (com.imuslim.alt): MainActivity + AltViewRuntime +
+//     AltQuickJsHost + AltIntegrityGate — no WebView anywhere;
+//   - libaltquickjs.so through CMake/NDK: vendored upstream QuickJS +
+//     alt_jni.c (see src/main/cpp/ALT-QUICKJS-VENDOR.md and
+//     scripts/vendor-quickjs.sh).
+//
+// Release signing is supplied through environment variables (never committed):
+//   BIRR_KEYSTORE_PATH / BIRR_KEYSTORE_PASSWORD / BIRR_KEY_ALIAS / BIRR_KEY_PASSWORD
+
 plugins {
-    id "com.android.application"
-    id "kotlin-android"
-    id "dev.flutter.flutter-gradle-plugin"
-}
-
-def localProperties = new Properties()
-def localPropertiesFile = rootProject.file("local.properties")
-if (localPropertiesFile.exists()) {
-    localPropertiesFile.withReader("UTF-8") { reader ->
-        localProperties.load(reader)
-    }
-}
-
-def flutterVersionCode = localProperties.getProperty("flutter.versionCode") ?: "1"
-def flutterVersionName = localProperties.getProperty("flutter.versionName") ?: "0.1.0"
-
-// Release signing: CI writes key.properties plus the keystore file decoded from
-// the BIRR_KEYSTORE_BASE64 secret. When key.properties is absent (local build,
-// unsigned CI fallback) the debug signing config is used so the APK still
-// installs; this fallback is documented in README.md.
-def keystoreProperties = new Properties()
-def keystorePropertiesFile = rootProject.file("key.properties")
-if (keystorePropertiesFile.exists()) {
-    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
 }
 
 android {
-    namespace = "dev.birr.imuslim"
-    compileSdk = 34
-    ndkVersion = flutter.ndkVersion
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_1_8
-        targetCompatibility = JavaVersion.VERSION_1_8
-    }
-
-    kotlinOptions {
-        jvmTarget = "1.8"
-    }
+    namespace 'com.imuslim.alt'
+    compileSdk 35
+    ndkVersion '26.1.10909125'
 
     defaultConfig {
-        applicationId = "dev.birr.imuslim"
-        minSdk = 21
-        targetSdk = 34
-        versionCode = flutterVersionCode.toInteger()
-        versionName = flutterVersionName
+        applicationId 'com.imuslim.alt'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0-alpha-AltEdition'
+
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_STL=none'
+                cFlags '-std=c11'
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+            version '3.22.1'
+        }
     }
 
     signingConfigs {
         release {
-            if (keystorePropertiesFile.exists()) {
-                storeFile = file(keystoreProperties["storeFile"])
-                storePassword = keystoreProperties["storePassword"]
-                keyAlias = keystoreProperties["keyAlias"]
-                keyPassword = keystoreProperties["keyPassword"]
+            def keystorePath = System.getenv('BIRR_KEYSTORE_PATH')
+            if (keystorePath != null && !keystorePath.isEmpty()) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('BIRR_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('BIRR_KEY_ALIAS')
+                keyPassword System.getenv('BIRR_KEY_PASSWORD')
             }
         }
     }
 
     buildTypes {
         release {
-            if (keystorePropertiesFile.exists()) {
-                signingConfig = signingConfigs.release
-            } else {
-                signingConfig = signingConfigs.debug
-            }
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.release
         }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+
+    lint {
+        abortOnError false
     }
 }
 
-flutter {
-    source = "../.."
+dependencies {
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.9.24'
 }
