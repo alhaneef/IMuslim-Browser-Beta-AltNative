@@ -71,11 +71,24 @@ fail() { printf 'vendor-quickjs.sh: ERROR: %s\n' "$*" >&2; exit 1; }
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-printf 'Cloning %s at %s ...\n' "$QUICKJS_REPO" "$PIN"
-git clone --quiet "$QUICKJS_REPO" "$WORK/quickjs-upstream" 2>/dev/null \
-  || fail "could not clone $QUICKJS_REPO"
-git -C "$WORK/quickjs-upstream" checkout --quiet "$PIN" \
-  || fail "pinned commit $PIN does not exist upstream"
+# Clone + checkout + IDENTITY CHECK, with one retry: a transient GitHub
+# service incident once served a corrupted clone (files hashed differently
+# while HEAD claimed the pin). The commit SHA is content-addressed, so
+# rev-parse HEAD must equal the pin before anything is hashed — a mismatch
+# is a corrupted clone, not a moved pin, and the clone is retried once.
+clone_ok=0
+for attempt in 1 2; do
+  printf 'Cloning %s at %s (attempt %d)...\n' "$QUICKJS_REPO" "$PIN" "$attempt"
+  rm -rf "$WORK/quickjs-upstream"
+  if git clone --quiet "$QUICKJS_REPO" "$WORK/quickjs-upstream" 2>/dev/null \
+      && git -C "$WORK/quickjs-upstream" checkout --quiet "$PIN" 2>/dev/null \
+      && [ "$(git -C "$WORK/quickjs-upstream" rev-parse HEAD)" = "$PIN" ]; then
+    clone_ok=1
+    break
+  fi
+  sleep 10
+done
+[ "$clone_ok" = 1 ] || fail "could not clone and verify the pinned commit $PIN (identity check failed twice)"
 
 mkdir -p "$DEST"
 rm -f "$DEST"/*
@@ -87,7 +100,7 @@ for i in "${!FILES[@]}"; do
   [ -f "$src" ] || fail "upstream file missing at pinned commit: $f"
   actual="$(sha256sum "$src" | cut -d' ' -f1)"
   if [ "$actual" != "$expected" ]; then
-    fail "sha256 mismatch for $f: expected $expected, measured $actual. The pin moved — re-measure ALT-QUICKJS-VENDOR.md deliberately."
+    fail "sha256 mismatch for $f: expected $expected, measured $actual at HEAD $PIN (identity-verified clone). The pin moved — re-measure ALT-QUICKJS-VENDOR.md deliberately."
   fi
   cp "$src" "$DEST/$f"
   printf '  %-22s %s OK\n' "$f" "$actual"
