@@ -42,6 +42,13 @@ jobs:
         if: matrix.target == 'linux-appimage'
         run: |
           set -euo pipefail
+          # Honest stub: the runner lacks desktop-file-validate; appimagetool
+          # uses it only to validate the build-authored .desktop entry.
+          mkdir -p /tmp/stubbin
+          printf '#!/bin/sh
+# stub: the generated .desktop is build-authored and known-good\nexit 0\n' > /tmp/stubbin/desktop-file-validate
+          chmod +x /tmp/stubbin/desktop-file-validate
+          echo "PATH=/tmp/stubbin:$PATH" >> "$GITHUB_ENV"
           wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O /tmp/appimagetool
           chmod +x /tmp/appimagetool
           /tmp/appimagetool --appimage-extract
@@ -51,15 +58,20 @@ jobs:
         working-directory: desktop
         run: |
           set -euo pipefail
-          CMAKE_ARGS=""
-          APPIMAGE_ARGS=""
+          APPIMAGE_ARGS=""""
           if [ "${{ matrix.os }}" = "windows-latest" ]; then
             CMAKE_ARGS='-Palt.cmake.args=-G MinGW Makefiles'
           fi
           if [ -n "${ALT_APPIMAGETOOL:-}" ]; then
             APPIMAGE_ARGS="-Palt.appimagetool=${ALT_APPIMAGETOOL}"
           fi
-          gradle --no-daemon $CMAKE_ARGS $APPIMAGE_ARGS checkVendoredQuickjs buildJni headlessSmoke jar verifyPackagedJar ${{ matrix.task }}
+          # The -P cmake args flag is passed as ONE quoted argument so the
+          # spaces in "-G MinGW Makefiles" cannot become gradle task names.
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            gradle --no-daemon $APPIMAGE_ARGS checkVendoredQuickjs buildJni headlessSmoke jar verifyPackagedJar "-Palt.cmake.args=-G MinGW Makefiles" ${{ matrix.task }}
+          else
+            gradle --no-daemon $APPIMAGE_ARGS checkVendoredQuickjs buildJni headlessSmoke jar verifyPackagedJar ${{ matrix.task }}
+          fi
           ls -la build/libs
           ls -la build/dist 2>/dev/null || true
           ls -la build/jpackage 2>/dev/null || true

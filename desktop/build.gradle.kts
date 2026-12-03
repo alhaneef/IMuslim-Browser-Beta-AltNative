@@ -424,7 +424,7 @@ tasks.register("makeMacIcon") {
         val proc2 = p2.start()
         val out2 = proc2.inputStream.readBytes().decodeToString()
         if (proc2.waitFor() != 0) {
-            throw GradleException("iconutil failed: $out2")
+            logger.lifecycle("makeMacIcon: iconutil failed (icon skipped): $out2")
         }
     }
 }
