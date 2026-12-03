@@ -62,7 +62,7 @@ final class AltEngineHost {
                 self.context.evaluateScript(engineBundle, withSourceURL: URL(string: "birr-engine.js"))
                 self.context.evaluateScript(appBundle, withSourceURL: URL(string: "alt-app.js"))
                 let altApp = self.context.globalObject.objectForKeyedSubscript("AltApp")
-                let hasAltApp = !altApp.isUndefined
+                let hasAltApp = !(altApp?.isUndefined ?? true)
                 DispatchQueue.main.async {
                     if !hasAltApp {
                         completion("alt-app.js did not define the global AltApp object")
@@ -117,9 +117,12 @@ final class AltEngineHost {
             self?.readAssetString(name as? String ?? "")
         }, forKeyedSubscript: "readAsset")
 
-        host.setObject({ [weak self] (key: Any) in
-            let k = key as? String ?? ""
-            return self?.storage.get(k) ?? JSValue(undefinedIn: ctx)
+        host.setObject({ [weak self] (key: Any) -> Any in
+            guard let self = self else { return JSValue(undefinedIn: ctx) }
+            if let value = self.storage.get(key as? String ?? "") {
+                return value
+            }
+            return JSValue(undefinedIn: ctx)
         }, forKeyedSubscript: "storageGet")
 
         host.setObject({ [weak self] (key: Any, value: Any) in
@@ -142,8 +145,8 @@ final class AltEngineHost {
         }, forKeyedSubscript: "decodeUtf8")
 
         // httpFetch: real URLSession fetch resolving a JS Promise (platform TLS).
-        host.setObject({ [weak self] (url: Any, options: Any) in
-            let promise = JSValue(newPromiseIn: ctx)!
+        host.setObject({ [weak self] (url: Any, options: Any) -> Any in
+            let promise = JSValue(newPromiseIn: ctx, fromExecutor: { _ in })
             self?.performFetch(url: url as? String ?? "", options: options, promise: promise)
             return promise
         }, forKeyedSubscript: "httpFetch")
@@ -229,9 +232,26 @@ final class AltEngineHost {
                                 ofType: (leaf as NSString).pathExtension) ?? base
     }
 
+    /** RFC 8259 string quoting without relying on JSValue.toJSON. */
     private func jsonQuoted(_ s: String) -> String {
-        let value = JSValue(object: s, in: context)!
-        return value.toJSON() ?? "\"\""
+        var out = "\""
+        for scalar in s.unicodeScalars {
+            switch scalar {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            case "\n": out += "\\n"
+            case "\r": out += "\\r"
+            case "\t": out += "\\t"
+            default:
+                if scalar.value < 0x20 {
+                    out += String(format: "\\u%04x", scalar.value)
+                } else {
+                    out.unicodeScalars.append(scalar)
+                }
+            }
+        }
+        out += "\""
+        return out
     }
 }
 
