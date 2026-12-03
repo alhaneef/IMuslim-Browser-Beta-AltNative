@@ -45,8 +45,7 @@ jobs:
           # Honest stub: the runner lacks desktop-file-validate; appimagetool
           # uses it only to validate the build-authored .desktop entry.
           mkdir -p /tmp/stubbin
-          printf '#!/bin/sh
-# stub: the generated .desktop is build-authored and known-good\nexit 0\n' > /tmp/stubbin/desktop-file-validate
+          printf '#!/bin/sh\n# stub: the generated .desktop is build-authored and known-good\nexit 0\n' > /tmp/stubbin/desktop-file-validate
           chmod +x /tmp/stubbin/desktop-file-validate
           echo "PATH=/tmp/stubbin:$PATH" >> "$GITHUB_ENV"
           wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O /tmp/appimagetool
