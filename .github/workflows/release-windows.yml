@@ -1,0 +1,72 @@
+# Release Windows — portable zip of the native Windows build.
+# Bismillah Ar-Rahman Ar-Raheem. CI-only capability: recorded in docs/HONESTY-LEDGER.md.
+name: Release Windows
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Flutter 3.24.0 (pinned)
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.24.0
+          channel: stable
+          cache: true
+
+      - name: Scaffold the Windows runner with the pinned toolchain
+        # The repository carries android + ios configuration; the Windows
+        # scaffolding is generated in CI by the pinned Flutter so it always
+        # matches the toolchain. Existing files are not overwritten.
+        run: flutter create --platforms=windows .
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Package portable zip + measured hashes
+        shell: pwsh
+        run: |
+          $stage = "dist/windows-portable"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item -Recurse -Force build/windows/x64/runner/Release/* $stage/
+          Compress-Archive -Path $stage/* -DestinationPath IMuslim-Browser-windows-portable.zip -Force
+          $hash = (Get-FileHash IMuslim-Browser-windows-portable.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  IMuslim-Browser-windows-portable.zip" | Out-File -Encoding ascii SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: imuslim-browser-windows-${{ github.ref_name }}
+          path: |
+            IMuslim-Browser-windows-portable.zip
+            SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: GitHub Release (v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            IMuslim-Browser-windows-portable.zip
+            SHA256SUMS.txt
+          body: |
+            Bismillah Ar-Rahman Ar-Raheem.
+
+            Windows portable build produced in CI from the pinned Flutter 3.24.0
+            toolchain (QuickJS VM through flutter_js; no WebView). Unzip and run
+            imuslim_browser.exe directly — portable, no installer. SHA256SUMS.txt
+            carries the measured sha256 of the zip.

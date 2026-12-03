@@ -1,0 +1,90 @@
+# Release Android — signed APK from the BIRR keystore secrets.
+# Bismillah Ar-Rahman Ar-Raheem. CI-only capability: recorded in docs/HONESTY-LEDGER.md.
+name: Release Android
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Java 17 (Android SDK toolchain)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Flutter 3.24.0 (pinned)
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.24.0
+          channel: stable
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Restore the release keystore from secrets (or fall back honestly)
+        env:
+          BIRR_KEYSTORE_BASE64: ${{ secrets.BIRR_KEYSTORE_BASE64 }}
+          BIRR_KEYSTORE_PASSWORD: ${{ secrets.BIRR_KEYSTORE_PASSWORD }}
+          BIRR_KEY_ALIAS: ${{ secrets.BIRR_KEY_ALIAS }}
+          BIRR_KEY_PASSWORD: ${{ secrets.BIRR_KEY_PASSWORD }}
+        run: |
+          if [ -n "$BIRR_KEYSTORE_BASE64" ] && [ -n "$BIRR_KEYSTORE_PASSWORD" ] && [ -n "$BIRR_KEY_ALIAS" ] && [ -n "$BIRR_KEY_PASSWORD" ]; then
+            echo "$BIRR_KEYSTORE_BASE64" | base64 -d > android/birr-release.jks
+            cat > android/key.properties <<EOF
+          storeFile=birr-release.jks
+          storePassword=$BIRR_KEYSTORE_PASSWORD
+          keyAlias=$BIRR_KEY_ALIAS
+          keyPassword=$BIRR_KEY_PASSWORD
+          EOF
+            echo "SIGNING=release (BIRR keystore)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "SIGNING=debug fallback (keystore secrets absent; documented in docs/HONESTY-LEDGER.md)" >> "$GITHUB_STEP_SUMMARY"
+            echo "Honest fallback: BIRR keystore secrets are not configured; the APK is signed with the debug key per android/app/build.gradle and is NOT a release-signed artifact."
+          fi
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Record measured hashes
+        run: |
+          cd build/app/outputs/flutter-apk
+          ls -la
+          sha256sum app-release.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: imuslim-browser-android-${{ github.ref_name }}
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/flutter-apk/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: GitHub Release (v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/flutter-apk/SHA256SUMS.txt
+          body: |
+            Bismillah Ar-Rahman Ar-Raheem.
+
+            Android release built in CI from the pinned Flutter 3.24.0 toolchain.
+            The APK is signed with the BIRR keystore when the keystore secrets are
+            configured; if they are absent the build falls back to the debug key
+            and the step summary records that honestly. SHA256SUMS.txt carries the
+            measured sha256 of app-release.apk. No WebView, no mock data.

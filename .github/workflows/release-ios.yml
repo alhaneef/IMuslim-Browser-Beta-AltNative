@@ -1,0 +1,72 @@
+# Release iOS — unsigned IPA fallback (no signing identity is configured in CI).
+# Bismillah Ar-Rahman Ar-Raheem. CI-only capability: recorded in docs/HONESTY-LEDGER.md.
+name: Release iOS
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Flutter 3.24.0 (pinned)
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.24.0
+          channel: stable
+          cache: true
+
+      - name: Scaffold the iOS runner with the pinned toolchain
+        # The repository carries android + ios configuration (ExportOptions.plist
+        # is kept); the remaining iOS scaffolding is generated in CI by the
+        # pinned Flutter. Existing files are not overwritten.
+        run: flutter create --platforms=ios .
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Build unsigned iOS app (honest fallback)
+        # flutter build ipa requires a signing identity that CI does not have;
+        # the honest path is an unsigned --no-codesign build, clearly labeled.
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned app bundle + measured hashes
+        run: |
+          STAGE="IMuslim-Browser-ios-unsigned"
+          cp -R build/ios/iphoneos/Runner.app "$STAGE.app"
+          zip -qry "$STAGE.zip" "$STAGE.app"
+          shasum -a 256 "$STAGE.zip" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: imuslim-browser-ios-${{ github.ref_name }}
+          path: |
+            IMuslim-Browser-ios-unsigned.zip
+            SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: GitHub Release (v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            IMuslim-Browser-ios-unsigned.zip
+            SHA256SUMS.txt
+          body: |
+            Bismillah Ar-Rahman Ar-Raheem.
+
+            iOS build produced in CI from the pinned Flutter 3.24.0 toolchain.
+            HONEST FALLBACK: this is an UNSIGNED --no-codesign build (zip of
+            Runner.app) because no Apple signing identity is configured in CI;
+            it must be signed (Xcode or alt tools) before installation on a
+            device. SHA256SUMS.txt carries the measured sha256 of the zip.
