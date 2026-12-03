@@ -1,0 +1,80 @@
+# Bismillah Ar-Rahman Ar-Raheem — Edition B installables (signed APK, exe, iOS, AppImage).
+name: imuslim-edition-b-release
+on: { workflow_dispatch: {}, push: { tags: ['v*'] } }
+permissions: { contents: write }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.24.0', channel: stable }
+      - name: Configure signing from secrets (never persisted)
+        run: |
+          if [ -n "$BIRR_KEYSTORE_BASE64" ]; then
+            echo "$BIRR_KEYSTORE_BASE64" | base64 -d > android/app/imuslim-release.keystore
+            printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=imuslim-release.keystore\n' "$BIRR_KEYSTORE_PASSWORD" "$BIRR_KEY_PASSWORD" "$BIRR_KEY_ALIAS" > android/key.properties
+          fi
+        env:
+          BIRR_KEYSTORE_BASE64: ${{ secrets.BIRR_KEYSTORE_BASE64 }}
+          BIRR_KEYSTORE_PASSWORD: ${{ secrets.BIRR_KEYSTORE_PASSWORD }}
+          BIRR_KEY_PASSWORD: ${{ secrets.BIRR_KEY_PASSWORD }}
+          BIRR_KEY_ALIAS: ${{ secrets.BIRR_KEY_ALIAS }}
+      - run: flutter pub get
+      - name: flutter test
+        run: flutter test test/
+      - run: flutter build apk --release
+      - run: |
+          sha256sum build/app/outputs/flutter-apk/app-release.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: build/app/outputs/flutter-apk/app-release.apk }
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/v')
+        with: { files: "build/app/outputs/flutter-apk/app-release.apk\nSHA256SUMS" }
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.24.0', channel: stable }
+      - run: flutter pub get
+      - run: flutter config --enable-windows-desktop
+      - run: flutter build windows --release
+      - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath imuslim-browser-windows-portable.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-exe, path: imuslim-browser-windows-portable.zip }
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/v')
+        with: { files: imuslim-browser-windows-portable.zip }
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.24.0', channel: stable }
+      - run: flutter pub get
+      - run: flutter build ipa --release --export-options-plist=ios/ExportOptions-unsigned.plist || flutter build ios --release --no-codesign
+      - uses: actions/upload-artifact@v4
+        with: { name: ios, path: build/ios/iphoneos }
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.24.0', channel: stable }
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libgtk-3-dev
+      - run: flutter pub get
+      - run: flutter config --enable-linux-desktop
+      - run: flutter build linux --release
+      - name: AppImage
+        run: |
+          wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage && chmod +x appimagetool-x86_64.AppImage
+          mkdir -p AppDir/usr/bin && cp -r build/linux/x64/release/bundle/* AppDir/usr/bin/
+          printf '[Desktop Entry]\nType=Application\nName=IMuslim Browser\nExec=IMuslimBrowser\nCategories=Network;\n' > AppDir/imuslim-browser.desktop
+          ./appimagetool-x86_64.AppImage AppDir IMuslimBrowser-x86_64.AppImage
+          sha256sum IMuslimBrowser-x86_64.AppImage > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with: { name: linux-appimage, path: IMuslimBrowser-x86_64.AppImage }
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/v')
+        with: { files: "IMuslimBrowser-x86_64.AppImage\nSHA256SUMS" }
