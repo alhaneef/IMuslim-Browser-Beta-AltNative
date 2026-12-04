@@ -80,8 +80,8 @@ clone_ok=0
 for attempt in 1 2; do
   printf 'Cloning %s at %s (attempt %d)...\n' "$QUICKJS_REPO" "$PIN" "$attempt"
   rm -rf "$WORK/quickjs-upstream"
-  if git clone --quiet "$QUICKJS_REPO" "$WORK/quickjs-upstream" 2>/dev/null \
-      && git -C "$WORK/quickjs-upstream" checkout --quiet "$PIN" 2>/dev/null \
+  if git -c core.autocrlf=false clone --quiet "$QUICKJS_REPO" "$WORK/quickjs-upstream" 2>/dev/null \
+      && git -c core.autocrlf=false -C "$WORK/quickjs-upstream" checkout --quiet "$PIN" 2>/dev/null \
       && [ "$(git -C "$WORK/quickjs-upstream" rev-parse HEAD)" = "$PIN" ]; then
     clone_ok=1
     break
