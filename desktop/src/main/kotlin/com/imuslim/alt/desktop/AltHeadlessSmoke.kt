@@ -79,9 +79,16 @@ fun main() {
             ?: throw IllegalStateException("birr-engine.js missing from verified resources")
         val appBundle = AltIntegrityGate.verified("alt-app.js")
             ?: throw IllegalStateException("alt-app.js missing from verified resources")
+        // Deterministic smoke state: wipe the smoke storage file so the
+        // storage assertions count only THIS run's writes (previous runs
+        // persist in ~/.imuslim-alt-desktop-smoke otherwise).
+        java.nio.file.Files.deleteIfExists(
+            java.nio.file.Path.of(System.getProperty("user.home"), ".imuslim-alt-desktop-smoke", "storage.json"),
+        )
         val storage = AltJsonFileStorage(".imuslim-alt-desktop-smoke")
 
         val engine = AltJsEngine(
+            storage = storage,
             capabilities = capabilities,
             // Headless: patches apply inline on the engine thread (no EDT).
             patchSink = { json ->
@@ -104,7 +111,6 @@ fun main() {
                 }
             },
             logSink = { message -> println("[altHost] $message") },
-            storage = storage,
         )
         engine.start(
             memoryLimitMb = 256,
@@ -147,8 +153,11 @@ fun main() {
         val quranPatches = state.patchCount
         awaitCondition(10_000) { state.patchCount > quranPatches }
         engine.evaluate("AltApp.onEvent(${AltJson.quote("{\"target\":\"quran:surah:1\",\"type\":\"press\"}")});")
-        awaitCondition(10_000) { renderedText(surface).contains("Al-Faatiha") }
-        val quranText = renderedText(surface)
+        // Wait for the READER state itself (the list screen already contains
+        // "Al-Faatiha", so waiting on that string would pass instantly and
+        // race the reader's patches): the reader is up when Arabic ayat text
+        // appears in the rendered tree.
+        val quranText = awaitText(surface, 10_000) { it.any { ch -> ch.code in 0x0600..0x06FF } }
         if (!quranText.any { it.code in 0x0600..0x06FF }) {
             val snippet = quranText.take(600).replace("\n", " | ")
             throw IllegalStateException(
@@ -168,6 +177,10 @@ fun main() {
         awaitCondition(10_000) { renderedText(surface).isNotEmpty() }
         engine.evaluate("altHost.storageSet(\"notes:draft\", \"Bismillah desktop smoke note\");")
         engine.evaluate("AltApp.onEvent(${AltJson.quote("{\"target\":\"notes:save\",\"type\":\"press\"}")});")
+        engine.evaluate("altHost.log('SMOKE-PROBE draft=' + altHost.storageGet('notes:draft'));")
+        engine.evaluate("altHost.log('SMOKE-PROBE keys=' + JSON.stringify(altHost.storageKeys('notes:')));")
+        // The engine shares the smoke's storage instance, so its writes are
+        // visible in the smoke's in-memory TreeMap (lock-guarded).
         awaitCondition(10_000) { storage.keys("notes:item:").size == 1 }
         println("notes storage round-trip OK (JSON file backend: ${storage.keys("notes:item:").joinToString()})")
 
@@ -224,6 +237,18 @@ private fun awaitConditionOrNull(timeoutMs: Long, condition: () -> Boolean): Boo
         Thread.sleep(120)
     }
     return if (condition()) true else null
+}
+
+/** Waits until the rendered text satisfies the predicate; returns the last sample. */
+private fun awaitText(root: Component, timeoutMs: Long, predicate: (String) -> Boolean): String {
+    val deadline = System.currentTimeMillis() + timeoutMs
+    var last = ""
+    while (System.currentTimeMillis() < deadline) {
+        last = renderedText(root)
+        if (predicate(last)) return last
+        Thread.sleep(120)
+    }
+    return last
 }
 
 /** Live widget-type counts under the surface (materialized applier output). */

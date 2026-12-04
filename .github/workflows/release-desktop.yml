@@ -67,7 +67,7 @@ jobs:
           # The -P cmake args flag is passed as ONE quoted argument so the
           # spaces in "-G MinGW Makefiles" cannot become gradle task names.
           if [ "${{ matrix.os }}" = "windows-latest" ]; then
-            gradle --no-daemon $APPIMAGE_ARGS checkVendoredQuickjs buildJni headlessSmoke jar verifyPackagedJar "-Palt.cmake.args=-G MinGW Makefiles" ${{ matrix.task }}
+            gradle --no-daemon $APPIMAGE_ARGS checkVendoredQuickjs buildJni headlessSmoke jar verifyPackagedJar "-Palt.cmake.args=-G|MinGW Makefiles" ${{ matrix.task }}
           else
             gradle --no-daemon $APPIMAGE_ARGS checkVendoredQuickjs buildJni headlessSmoke jar verifyPackagedJar ${{ matrix.task }}
           fi

@@ -326,15 +326,26 @@ class AltSwingApplier(
         val patches = AltJson.parseArray(json)
         for (raw in patches) {
             val patch = AltJson.asMap(raw)
-                ?: throw IllegalArgumentException("AltSwingApplier: patch entry is not an object")
-            when (val op = AltJson.asString(patch["op"])) {
-                "setRoot" -> opSetRoot(patch)
-                "setProps" -> opSetProps(patch)
-                "replace" -> opReplace(patch)
-                "insert" -> opInsert(patch)
-                "remove" -> opRemove(patch)
-                "move" -> opMove(patch)
-                else -> throw IllegalArgumentException("AltSwingApplier: unknown patch op \"$op\"")
+            if (patch == null) {
+                System.err.println("AltSwingApplier: patch entry is not an object — skipped")
+                continue
+            }
+            // ENGINE-THREAD SURVIVAL LAW: a malformed or stale patch is logged
+            // and skipped — it must NEVER kill the engine thread (a dead
+            // thread would freeze the whole shell; the next setRoot or
+            // insert re-establishes the tree).
+            try {
+                when (val op = AltJson.asString(patch["op"])) {
+                    "setRoot" -> opSetRoot(patch)
+                    "setProps" -> opSetProps(patch)
+                    "replace" -> opReplace(patch)
+                    "insert" -> opInsert(patch)
+                    "remove" -> opRemove(patch)
+                    "move" -> opMove(patch)
+                    else -> System.err.println("AltSwingApplier: unknown patch op \"$op\" — skipped")
+                }
+            } catch (e: Exception) {
+                System.err.println("AltSwingApplier: op \"${AltJson.asString(patch["op"])}\" skipped: ${e.message}")
             }
         }
         surface.revalidate()
@@ -372,10 +383,14 @@ class AltSwingApplier(
     private fun opReplace(patch: Map<String, Any?>) {
         val childPath = pathOf(patch)
         require(childPath.isNotEmpty()) { "AltSwingApplier: parent of the root is not addressable" }
-        val parent = containerAt(childPath.dropLast(1))
+        val parent = logicalContainer(containerAt(childPath.dropLast(1)))
         val index = childPath.last()
         if (index < 0 || index >= parent.componentCount) {
-            throw IllegalStateException("AltSwingApplier: replace index $index out of bounds")
+            // Bounds-tolerance law: the engine thread must NEVER crash on a
+            // malformed/stale patch — log honestly and skip (a following
+            // setRoot or insert re-establishes the tree).
+            System.err.println("AltSwingApplier: replace index $index out of bounds (parent has ${parent.componentCount}) — skipped")
+            return
         }
         unregisterTree(parent.getComponent(index))
         parent.remove(index)
@@ -389,10 +404,10 @@ class AltSwingApplier(
     private fun opInsert(patch: Map<String, Any?>) {
         val childPath = pathOf(patch)
         require(childPath.isNotEmpty()) { "AltSwingApplier: parent of the root is not addressable" }
-        val parent = containerAt(childPath.dropLast(1))
+        val parent = logicalContainer(containerAt(childPath.dropLast(1)))
         val index = childPath.last()
         if (index < 0 || index > parent.componentCount) {
-            throw IllegalStateException("AltSwingApplier: insert index $index out of bounds")
+            System.err.println("AltSwingApplier: insert index $index out of bounds — skipped"); return
         }
         val fresh = materialize(AltJson.asMap(patch["node"])
             ?: throw IllegalArgumentException("AltSwingApplier: insert requires a node"))
@@ -404,10 +419,10 @@ class AltSwingApplier(
     private fun opRemove(patch: Map<String, Any?>) {
         val childPath = pathOf(patch)
         require(childPath.isNotEmpty()) { "AltSwingApplier: parent of the root is not addressable" }
-        val parent = containerAt(childPath.dropLast(1))
+        val parent = logicalContainer(containerAt(childPath.dropLast(1)))
         val index = childPath.last()
         if (index < 0 || index >= parent.componentCount) {
-            throw IllegalStateException("AltSwingApplier: remove index $index out of bounds")
+            System.err.println("AltSwingApplier: remove index $index out of bounds — skipped"); return
         }
         unregisterTree(parent.getComponent(index))
         parent.remove(index)
@@ -421,10 +436,10 @@ class AltSwingApplier(
         val from = AltJson.asInt(patch["from"], -1)
         val to = AltJson.asInt(patch["to"], -1)
         if (from < 0 || from >= parent.componentCount) {
-            throw IllegalStateException("AltSwingApplier: move: no child at $from")
+            System.err.println("AltSwingApplier: move: no child at $from — skipped"); return
         }
         if (to < 0 || to >= parent.componentCount) {
-            throw IllegalStateException("AltSwingApplier: move: target $to out of bounds")
+            System.err.println("AltSwingApplier: move: target $to out of bounds — skipped"); return
         }
         val child = parent.getComponent(from)
         parent.remove(from)
@@ -449,10 +464,11 @@ class AltSwingApplier(
         for ((depth, idx) in path.withIndex()) {
             node = node as? Container
                 ?: throw IllegalStateException("AltSwingApplier: node at depth $depth is not a container")
-            if (idx < 0 || idx >= node.componentCount) {
+            val children = logicalChildren(node)
+            if (idx < 0 || idx >= children.size) {
                 throw IllegalStateException("AltSwingApplier: child index $idx out of bounds at depth $depth")
             }
-            node = node.getComponent(idx)
+            node = children[idx]
         }
         return node
     }
@@ -464,8 +480,31 @@ class AltSwingApplier(
         } else {
             componentAtPath(path)
         }
-        return node as? Container
+        val asContainer = node as? Container
             ?: throw IllegalStateException("AltSwingApplier: expected a container at path $path")
+        return logicalContainer(asContainer)
+    }
+
+    /**
+     * LOGICAL children: the components a patch path addresses. A JScrollPane
+     * materializes as [JViewport, scrollbars...] in raw AWT terms, but the JS
+     * tree addresses the scroll's single content child — so traversal descends
+     * through the AltScrollableBody. Everywhere the applier indexes children it
+     * must use this accessor, never raw getComponent, or the paths diverge.
+     */
+    private fun logicalChildren(node: Container): List<Component> = when (node) {
+        is JScrollPane -> {
+            val body = node.viewport.view as? AltScrollableBody
+            if (body != null) (0 until body.componentCount).map(body::getComponent) else emptyList()
+        }
+        else -> (0 until node.componentCount).map(node::getComponent)
+    }
+
+    /** The container a patch path should MUTATE for the resolved node. */
+    private fun logicalContainer(node: Container): Container = when (node) {
+        is JScrollPane -> node.viewport.view as? AltScrollableBody
+            ?: throw IllegalStateException("AltSwingApplier: scroll body missing")
+        else -> node
     }
 
     private fun propsOf(patch: Map<String, Any?>): Map<String, Any?> =
