@@ -145,7 +145,9 @@ final class AltEngineHost {
 
         // httpFetch: real URLSession fetch resolving a JS Promise (platform TLS).
         host.setObject({ [weak self] (url: Any, options: Any) -> Any in
-            let promise = JSValue(newPromiseIn: ctx, fromExecutor: { (_, _) in })
+            guard let promise = JSValue(newPromiseIn: ctx, fromExecutor: { (_, _) in }) else {
+                return JSValue(undefinedIn: ctx)
+            }
             self?.performFetch(url: url as? String ?? "", options: options, promise: promise)
             return promise
         }, forKeyedSubscript: "httpFetch")
