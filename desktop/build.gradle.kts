@@ -286,10 +286,21 @@ tasks.register<Exec>("jpackageMacDmg") {
     description = "jpackage macOS dmg (icon converted from PNG by makeMacIcon on macOS runners)."
     dependsOn(tasks.jar)
     dependsOn("makeMacIcon")
-    commandLine(
-        listOf("${System.getProperty("java.home")}/bin/jpackage") + jpackageArgs("dmg",
-            listOf("--icon", iconsDir.file("imuslim.icns").asFile.absolutePath))
-    )
+    // The icon argument is decided at EXECUTION time (doFirst), AFTER
+    // makeMacIcon has run: the conversion is cosmetic and non-fatal, so the
+    // --icon flag is passed only when the icns actually exists.
+    doFirst {
+        val args = mutableListOf(
+            "${System.getProperty("java.home")}/bin/jpackage",
+        ) + jpackageArgs("dmg", emptyList())
+        val icns = iconsDir.file("imuslim.icns").asFile
+        if (icns.isFile) {
+            args.addAll(listOf("--icon", icns.absolutePath))
+        } else {
+            println("jpackageMacDmg: no icns available (conversion skipped) — building with the default icon")
+        }
+        commandLine(args)
+    }
 }
 
 // ---------------------------------------------------------------------------
